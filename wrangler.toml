@@ -9,8 +9,8 @@ RP_ID = "fur-and-us.pages.dev"
 RP_NAME = "毛孩與我們"
 # Cloudflare Access protects /setup only (same Zero Trust team as the ledger app).
 ACCESS_TEAM_DOMAIN = "as5211314.cloudflareaccess.com"
-# "Application Audience (AUD) Tag" of the Access application for this site. Filled in after Access setup.
-ACCESS_AUD = ""
+# "Application Audience (AUD) Tag" of the Access application for this site. Access app "fur-and-us" covers fur-and-us.pages.dev/setup and *.fur-and-us.pages.dev.
+ACCESS_AUD = "3c2bebec04febde873edcd7dfd90bc82fdb09e087343cbcee726d4d1d07fe390"
 # ALLOWED_EMAILS is set as a secret: npx wrangler pages secret put ALLOWED_EMAILS
 
 [[d1_databases]]
