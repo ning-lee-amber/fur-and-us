@@ -2,6 +2,8 @@
 name = "fur-and-us-cron"
 main = "index.js"
 compatibility_date = "2026-11-01"
+# Runs on a schedule only; no public web address needed.
+workers_dev = false
 
 [triggers]
 # 12:00 UTC = 20:00 Taiwan time
