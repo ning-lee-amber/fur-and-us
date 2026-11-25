@@ -2,9 +2,10 @@ import { requireSession } from '../../lib/auth.js';
 import { loadState } from '../../lib/state.js';
 import { BACKFILL_DAYS, daysAgo, isDate, todayTW } from '../../lib/time.js';
 import { error, json, now, readJson, sameOrigin } from '../../lib/util.js';
+import { notifyPartnerOfTicks } from '../../lib/reminders.js';
 
 // Tick (done = true) or untick (done = false) an item for a day. Either person can untick.
-export async function onRequestPost({ request, env }) {
+export async function onRequestPost({ request, env, waitUntil }) {
   if (!sameOrigin(request)) return error('來源不正確', 403);
   const auth = await requireSession(env, request);
   if (auth.response) return auth.response;
@@ -32,9 +33,11 @@ export async function onRequestPost({ request, env }) {
   if (ago > BACKFILL_DAYS) return error(`只能補記 ${BACKFILL_DAYS + 1} 天內的紀錄`, 400, auth.headers);
 
   if (body.done) {
-    await env.DB.prepare('INSERT OR IGNORE INTO logs (task_id, cat_id, user_id, done_date, created_at) VALUES (?, ?, ?, ?, ?)')
+    const r = await env.DB.prepare('INSERT OR IGNORE INTO logs (task_id, cat_id, user_id, done_date, created_at) VALUES (?, ?, ?, ?, ?)')
       .bind(taskId, catId, auth.s.user.id, date, now())
       .run();
+    // Tell the other person, after a short wait so a burst of ticks becomes one notification. Not for 補記.
+    if (r.meta.changes && date === today) waitUntil(notifyPartnerOfTicks(env, auth.s.user, r.meta.last_row_id).catch((e) => console.warn(e)));
   } else {
     await env.DB.prepare('DELETE FROM logs WHERE task_id = ? AND cat_id = ? AND done_date = ?').bind(taskId, catId, date).run();
   }

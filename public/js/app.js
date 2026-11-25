@@ -1,4 +1,5 @@
 import { api, getPasskey, passkeyErrorMessage, passkeysSupported } from './passkey.js';
+import { clearBadge, createNotifyCard, registerServiceWorker } from './notify.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) =>
@@ -234,6 +235,11 @@ function renderSettings() {
       ${restoreList(hiddenTasks, 'restore-task', '已隱藏的項目')}
     </section>
 
+    <h2 class="section-title">通知</h2>
+    <section class="card">
+      <div id="push-body"><p class="muted small">載入中…</p></div>
+    </section>
+
     <section class="card">
       <h3>登出</h3>
       <button class="btn" data-act="logout">登出這支手機</button>
@@ -402,8 +408,10 @@ function render() {
   if (!state) return;
   const tab = currentTab();
   for (const b of document.querySelectorAll('.tabbar button')) b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false');
-  if (tab === 'settings') renderSettings();
-  else if (tab === 'history') showHistory();
+  if (tab === 'settings') {
+    renderSettings();
+    notifyCard.render();
+  } else if (tab === 'history') showHistory();
   else renderToday();
 }
 
@@ -650,7 +658,22 @@ async function dayTick(el) {
   }
 }
 
+// ---------- notifications ----------
+const notifyCard = createNotifyCard({ toast });
+document.addEventListener('change', (e) => {
+  const key = e.target.dataset?.pref;
+  if (key) notifyCard.setPref(key, e.target.checked);
+});
+// Tapping a notification opens the app on the Today screen.
+registerServiceWorker(() => {
+  if (currentTab() !== 'today') go('today');
+});
+clearBadge();
+
 Object.assign(actions, {
+  'push-enable': () => notifyCard.act('push-enable'),
+  'push-disable': () => notifyCard.act('push-disable'),
+  'push-test': () => notifyCard.act('push-test'),
   'open-day': (el) => openDay(el.dataset.date),
   'day-tick': (el) => dayTick(el),
   filter: (el) => {
@@ -733,7 +756,9 @@ const isBusy = () =>
   !$('sheet').hidden || (document.activeElement?.matches?.('input, textarea') && document.activeElement.value);
 
 document.addEventListener('visibilitychange', async () => {
-  if (document.visibilityState !== 'visible' || isBusy()) return;
+  if (document.visibilityState !== 'visible') return;
+  clearBadge();
+  if (isBusy()) return;
   const v = await fetchVersion();
   if (v && loadedVersion && v !== loadedVersion) return location.reload();
   // Pick up what the other person ticked meanwhile (and a new day after midnight).

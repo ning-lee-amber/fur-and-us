@@ -322,3 +322,21 @@ h3 { font-size: 16px; margin: 0 0 8px; }
 .small-head { font-size: 15px; margin: 16px 0 10px; display: flex; align-items: center; gap: 8px; }
 .small-head .avatar { width: 26px; height: 26px; font-size: 13px; }
 .card.list.flat { box-shadow: none; border: 1px solid var(--line); margin-bottom: 8px; }
+
+/* ---------- Notifications card ---------- */
+.toggle-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin-top: 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px;
+}
+.toggle-row small { display: block; color: var(--muted); font-size: .78rem; }
+.switch { position: relative; width: 50px; height: 30px; flex-shrink: 0; }
+.switch input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.switch span { position: absolute; inset: 0; background: var(--line); border-radius: 999px; transition: background .15s; pointer-events: none; }
+.switch span::after {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .15s;
+}
+.switch input:checked + span { background: var(--sage); }
+.switch input:checked + span::after { transform: translateX(20px); }
+.ok-line { margin: 4px 0 0; font-weight: 600; color: var(--ok-text); }
+.steps.small { font-size: 14px; color: var(--muted); }

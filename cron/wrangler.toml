@@ -1,0 +1,18 @@
+# The nightly 8pm reminder. Deploy: npx wrangler deploy --config cron/wrangler.toml
+name = "fur-and-us-cron"
+main = "index.js"
+compatibility_date = "2026-11-01"
+
+[triggers]
+# 12:00 UTC = 20:00 Taiwan time
+crons = ["0 12 * * *"]
+
+[vars]
+VAPID_PUBLIC_KEY = "BLp9T2Dp8jyGAJsypFsxNRvDjRl245yGx2gKQUZFFtR-jAmqCAbRDkZIFto5I74kFDxO4L-a7esiJHSCv1d4Hd0"
+VAPID_SUBJECT = "https://fur-and-us.pages.dev"
+# VAPID_PRIVATE_JWK is a secret: npx wrangler secret put VAPID_PRIVATE_JWK --config cron/wrangler.toml
+
+[[d1_databases]]
+binding = "DB"
+database_name = "fur-and-us-db"
+database_id = "ea8fe02b-4ac5-4542-b95c-a52fc1336d2e"

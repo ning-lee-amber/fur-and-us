@@ -86,3 +86,29 @@ CREATE TABLE IF NOT EXISTS logs (
   UNIQUE (task_id, cat_id, done_date)
 );
 CREATE INDEX IF NOT EXISTS logs_date ON logs(done_date);
+
+-- Phase 4: phone notifications.
+
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  endpoint   TEXT    NOT NULL UNIQUE,
+  p256dh     TEXT    NOT NULL,
+  auth       TEXT    NOT NULL,
+  user_agent TEXT,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS push_subscriptions_user ON push_subscriptions(user_id);
+
+-- Each person's choices: done = tell me when the other person ticks something; nightly = 8pm overdue reminder.
+CREATE TABLE IF NOT EXISTS push_prefs (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  done    INTEGER NOT NULL DEFAULT 1,
+  nightly INTEGER NOT NULL DEFAULT 1
+);
+
+-- The last tick already reported to the other person, so a burst of ticks becomes one notification.
+CREATE TABLE IF NOT EXISTS push_marks (
+  user_id     INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  last_log_id INTEGER NOT NULL DEFAULT 0
+);

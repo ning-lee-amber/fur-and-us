@@ -13,6 +13,10 @@ ACCESS_TEAM_DOMAIN = "as5211314.cloudflareaccess.com"
 ACCESS_AUD = "3c2bebec04febde873edcd7dfd90bc82fdb09e087343cbcee726d4d1d07fe390"
 # ALLOWED_EMAILS is set as a secret: npx wrangler pages secret put ALLOWED_EMAILS
 
+# Phone notifications (Web Push). The private key is the secret VAPID_PRIVATE_JWK (also set on the cron Worker).
+VAPID_PUBLIC_KEY = "BLp9T2Dp8jyGAJsypFsxNRvDjRl245yGx2gKQUZFFtR-jAmqCAbRDkZIFto5I74kFDxO4L-a7esiJHSCv1d4Hd0"
+VAPID_SUBJECT = "https://fur-and-us.pages.dev"
+
 [[d1_databases]]
 binding = "DB"
 database_name = "fur-and-us-db"
