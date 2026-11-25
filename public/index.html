@@ -37,28 +37,17 @@
     </section>
   </div>
 
-  <div id="app-view" class="wrap" hidden>
-    <header class="top">
-      <img src="/icons/icon-192.png" alt="" class="logo">
-      <div>
-        <h1>毛孩與我們</h1>
-        <p class="sub">嗨，<span id="me-name"></span> 👋</p>
-      </div>
-    </header>
-    <p id="app-message" class="message" hidden></p>
-    <section class="card">
-      <h2>登入成功 🎉</h2>
-      <p>這是第一階段的測試版，只確認兩支手機都能登入。貓咪和家事打勾功能會在下一階段加上。</p>
-      <dl class="info">
-        <dt>Google 帳號</dt><dd id="me-email"></dd>
-        <dt>登入有效到</dt><dd id="me-expires"></dd>
-      </dl>
-    </section>
-    <section class="card">
-      <h3>登出</h3>
-      <button id="logout-btn" class="btn">登出這支手機</button>
-      <button id="logout-all-btn" class="btn danger">登出我所有的裝置</button>
-    </section>
+
+  <div id="app-view" hidden>
+    <main id="screen" class="wrap screen"></main>
+    <nav class="tabbar" aria-label="主選單">
+      <button data-tab="today"><span class="tab-ico" aria-hidden="true">🐾</span>今天</button>
+      <button data-tab="settings"><span class="tab-ico" aria-hidden="true">⚙️</span>設定</button>
+    </nav>
   </div>
+
+  <div id="sheet-backdrop" class="sheet-backdrop" hidden></div>
+  <div id="sheet" class="sheet" role="dialog" aria-modal="true" hidden></div>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 </body>
 </html>
