@@ -1,17 +1,17 @@
-// Draws the app icon (an orange cat curled up asleep, with a small heart) and writes PNGs.
+// Draws the app icon (a brown tabby cat curled up asleep, with a small heart) and writes PNGs.
 // Run: node scripts/make-icons.mjs
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 
-const BG = [255, 226, 205];
-const FUR = [240, 160, 98];
-const FUR_DARK = [214, 128, 70];
-const BELLY = [255, 236, 220];
-const EAR_IN = [247, 178, 160];
-const INK = [84, 52, 36];
-const BLUSH = [244, 150, 140];
+const BG = [255, 228, 208];
+const FUR = [184, 152, 116];
+const FUR_DARK = [96, 72, 52];
+const BELLY = [246, 234, 218];
+const EAR_IN = [240, 176, 160];
+const INK = [62, 42, 30];
+const BLUSH = [240, 150, 140];
 const HEART = [233, 92, 98];
-const CUSHION = [255, 246, 238];
+const CUSHION = [255, 247, 240];
 
 // Shapes in a 0..1 coordinate space; later shapes paint over earlier ones.
 const inCircle = (x, y, cx, cy, r) => (x - cx) ** 2 + (y - cy) ** 2 <= r * r;
@@ -38,19 +38,44 @@ const inHeart = (x, y, cx, cy, s) =>
   inCircle(x, y, cx + s * 0.5, cy, s * 0.55) ||
   inTri(x, y, [cx - s * 1.02, cy + s * 0.15], [cx + s * 1.02, cy + s * 0.15], [cx, cy + s * 1.3]);
 
+const body = (x, y) => inEllipse(x, y, 0.57, 0.65, 0.29, 0.18);
+const tail = (x, y) => inEllipse(x, y, 0.52, 0.8, 0.3, 0.05, -0.06);
+const head = (x, y) => inEllipse(x, y, 0.345, 0.57, 0.16, 0.135);
+// Tabby stripes: curved bands across the back, kept inside the body.
+const bodyStripe = (x, y) =>
+  body(x, y) &&
+  [0.5, 0.6, 0.7, 0.8].some((cx) => inEllipse(x, y, cx, 0.56, 0.022, 0.13, 0.25));
+// Rings on the tail.
+const tailRing = (x, y) => tail(x, y) && [0.34, 0.46, 0.58, 0.7].some((cx) => Math.abs(x - cx) < 0.018);
+// The tabby "M" on the forehead, plus cheek stripes.
+const forehead = (x, y) =>
+  head(x, y) &&
+  (inEllipse(x, y, 0.345, 0.475, 0.011, 0.04) ||
+    inEllipse(x, y, 0.305, 0.48, 0.01, 0.035, 0.35) ||
+    inEllipse(x, y, 0.385, 0.48, 0.01, 0.035, -0.35));
+const cheeks = (x, y) =>
+  head(x, y) &&
+  (inEllipse(x, y, 0.2, 0.575, 0.035, 0.008, -0.15) ||
+    inEllipse(x, y, 0.2, 0.6, 0.035, 0.008, 0.1) ||
+    inEllipse(x, y, 0.49, 0.575, 0.035, 0.008, 0.15) ||
+    inEllipse(x, y, 0.49, 0.6, 0.035, 0.008, -0.1));
+
 const layers = [
   [CUSHION, (x, y) => inEllipse(x, y, 0.5, 0.8, 0.42, 0.12)],
-  [FUR, (x, y) => inEllipse(x, y, 0.57, 0.65, 0.29, 0.18)], // curled body
-  [FUR_DARK, (x, y) => inEllipse(x, y, 0.63, 0.57, 0.035, 0.11, 0.35) || inEllipse(x, y, 0.75, 0.61, 0.03, 0.09, 0.35)], // stripes
-  [FUR, (x, y) => inEllipse(x, y, 0.52, 0.8, 0.3, 0.05, -0.06)], // tail wrapped around the front
-  [FUR_DARK, (x, y) => inEllipse(x, y, 0.26, 0.81, 0.06, 0.042)], // tail tip
+  [FUR, body], // curled body
+  [FUR_DARK, bodyStripe],
+  [FUR, tail], // tail wrapped around the front
+  [FUR_DARK, tailRing],
+  [FUR_DARK, (x, y) => inEllipse(x, y, 0.26, 0.81, 0.06, 0.042)], // dark tail tip
   [FUR, (x, y) => inTri(x, y, [0.2, 0.47], [0.22, 0.31], [0.33, 0.42]) || inTri(x, y, [0.36, 0.42], [0.47, 0.31], [0.49, 0.47])], // ears
   [EAR_IN, (x, y) => inTri(x, y, [0.225, 0.45], [0.235, 0.35], [0.3, 0.43]) || inTri(x, y, [0.39, 0.43], [0.46, 0.35], [0.465, 0.46])],
-  [FUR, (x, y) => inEllipse(x, y, 0.345, 0.57, 0.16, 0.135)], // head
+  [FUR, head],
+  [FUR_DARK, forehead],
+  [FUR_DARK, cheeks],
   [BELLY, (x, y) => inEllipse(x, y, 0.345, 0.635, 0.075, 0.045)], // muzzle
   [INK, (x, y) => inEyeArc(x, y, 0.285, 0.555) || inEyeArc(x, y, 0.405, 0.555)],
   [INK, (x, y) => inEllipse(x, y, 0.345, 0.615, 0.015, 0.01)], // nose
-  [BLUSH, (x, y) => inCircle(x, y, 0.24, 0.62, 0.024) || inCircle(x, y, 0.45, 0.62, 0.024)],
+  [BLUSH, (x, y) => inCircle(x, y, 0.24, 0.62, 0.022) || inCircle(x, y, 0.45, 0.62, 0.022)],
   [HEART, (x, y) => inHeart(x, y, 0.73, 0.3, 0.065)],
 ];
 
