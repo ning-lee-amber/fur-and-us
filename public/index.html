@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>毛孩與我們</title>
+  <meta name="theme-color" content="#FFF7F0" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1A1412" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="毛孩與我們">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="icon" href="/icons/icon-192.png">
+  <link rel="stylesheet" href="/css/style.css">
+  <script type="module" src="/js/app.js"></script>
+</head>
+<body>
+  <div id="loading-view" class="wrap center-screen">
+    <p id="loading-text" class="muted">載入中…</p>
+  </div>
+
+  <div id="login-view" class="wrap" hidden>
+    <header class="top">
+      <img src="/icons/icon-192.png" alt="" class="logo">
+      <div>
+        <h1>毛孩與我們</h1>
+        <p class="sub">一起照顧貓咪，也照顧這個家</p>
+      </div>
+    </header>
+    <p id="login-message" class="message" hidden></p>
+    <section class="card">
+      <img src="/icons/icon-512.png" alt="縮成一團睡覺的貓" class="login-art">
+      <button id="login-btn" class="btn primary">用 Face ID 登入</button>
+      <a href="/setup/login" class="btn">用 Google 登入</a>
+      <p class="hint">第一次使用？請先用 <strong>Safari</strong> 開啟 <a href="/setup">設定頁</a> 建立 Face ID。手機無法使用 Face ID 時，改用 Google 登入。</p>
+    </section>
+  </div>
+
+  <div id="app-view" class="wrap" hidden>
+    <header class="top">
+      <img src="/icons/icon-192.png" alt="" class="logo">
+      <div>
+        <h1>毛孩與我們</h1>
+        <p class="sub">嗨，<span id="me-name"></span> 👋</p>
+      </div>
+    </header>
+    <p id="app-message" class="message" hidden></p>
+    <section class="card">
+      <h2>登入成功 🎉</h2>
+      <p>這是第一階段的測試版，只確認兩支手機都能登入。貓咪和家事打勾功能會在下一階段加上。</p>
+      <dl class="info">
+        <dt>Google 帳號</dt><dd id="me-email"></dd>
+        <dt>登入有效到</dt><dd id="me-expires"></dd>
+      </dl>
+    </section>
+    <section class="card">
+      <h3>登出</h3>
+      <button id="logout-btn" class="btn">登出這支手機</button>
+      <button id="logout-all-btn" class="btn danger">登出我所有的裝置</button>
+    </section>
+  </div>
+</body>
+</html>

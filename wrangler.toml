@@ -1,0 +1,19 @@
+name = "fur-and-us"
+pages_build_output_dir = "./public"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+# Passkeys (Face ID) are bound to this domain.
+RP_ID = "fur-and-us.pages.dev"
+RP_NAME = "毛孩與我們"
+# Cloudflare Access protects /setup only (same Zero Trust team as the ledger app).
+ACCESS_TEAM_DOMAIN = "as5211314.cloudflareaccess.com"
+# "Application Audience (AUD) Tag" of the Access application for this site. Filled in after Access setup.
+ACCESS_AUD = ""
+# ALLOWED_EMAILS is set as a secret: npx wrangler pages secret put ALLOWED_EMAILS
+
+[[d1_databases]]
+binding = "DB"
+database_name = "fur-and-us-db"
+database_id = "ea8fe02b-4ac5-4542-b95c-a52fc1336d2e"

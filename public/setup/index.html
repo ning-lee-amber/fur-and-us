@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>毛孩與我們 設定</title>
+  <meta name="theme-color" content="#FFF7F0">
+  <link rel="icon" href="/icons/icon-192.png">
+  <link rel="stylesheet" href="/css/style.css">
+  <script type="module" src="/js/setup.js"></script>
+</head>
+<body>
+  <main class="wrap">
+    <header class="top">
+      <img src="/icons/icon-192.png" alt="" class="logo">
+      <div>
+        <h1>設定 Face ID</h1>
+        <p class="sub">毛孩與我們</p>
+      </div>
+    </header>
+
+    <p id="standalone-warning" class="message" data-kind="error" hidden>
+      請改用 Safari 開啟這一頁：在 Safari 網址列輸入本站網址，後面加上 /setup。
+    </p>
+    <p id="message" class="message" hidden></p>
+
+    <section id="loading-view" class="card">
+      <p id="loading-text" class="muted">載入中…</p>
+    </section>
+
+    <section id="denied-view" class="card" hidden>
+      <h2>沒有使用權限</h2>
+      <p>你登入的 Google 帳號 <strong id="denied-email"></strong> 不在允許名單裡。</p>
+    </section>
+
+    <section id="setup-view" class="card" hidden>
+      <h2>建立這支裝置的 Face ID</h2>
+      <dl class="info">
+        <dt>Google 帳號</dt><dd id="google-email"></dd>
+        <dt>已建立的 Face ID</dt><dd><span id="passkey-count">0</span> 個</dd>
+        <dt>登入中的裝置</dt><dd><span id="session-count">0</span> 個</dd>
+      </dl>
+      <label class="field">
+        <span>你的名字（打勾時顯示是誰做的）</span>
+        <input id="name" type="text" maxlength="20" autocomplete="nickname" placeholder="例如：小林">
+      </label>
+      <button id="register-btn" class="btn primary">建立 Face ID</button>
+      <p class="hint">Face ID 會存在 iCloud 鑰匙圈，換新 iPhone 會自動帶過去。</p>
+
+      <hr>
+      <h3>手機遺失了？</h3>
+      <p class="muted">把你在所有裝置上的登入都登出。</p>
+      <button id="logout-all-btn" class="btn danger">登出所有裝置</button>
+    </section>
+
+    <section id="done-view" class="card" hidden>
+      <h2>設定完成 🎉</h2>
+      <ol class="steps">
+        <li>在 Safari 開啟 <a href="/">毛孩與我們首頁</a></li>
+        <li>點下方的「分享」按鈕，選「加入主畫面」</li>
+        <li>從主畫面打開毛孩與我們，按「用 Face ID 登入」</li>
+      </ol>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,24 @@
+{
+  "name": "fur-and-us",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler pages dev --port 8797",
+    "db:local": "wrangler d1 execute fur-and-us-db --local --file=schema.sql",
+    "db:remote": "wrangler d1 execute fur-and-us-db --remote --file=schema.sql",
+    "deploy": "node scripts/stamp-version.mjs && wrangler pages deploy --branch main --commit-dirty=true",
+    "deploy:preview": "wrangler pages deploy --branch=preview"
+  },
+  "dependencies": {
+    "@simplewebauthn/server": "^14.1.0",
+    "jose": "^6.2.15"
+  },
+  "devDependencies": {
+    "wrangler": "^4.158.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261123.1": true
+  }
+}
