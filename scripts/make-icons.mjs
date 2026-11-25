@@ -1,17 +1,16 @@
-// Draws the app icon (a brown tabby cat curled up asleep, with a small heart) and writes PNGs.
-// Run: node scripts/make-icons.mjs
+// Draws the app icon (a silver tabby curled into a round ball, asleep, in a soft watercolour look) and writes PNGs.
+// Original drawing made from simple shapes. Run: node scripts/make-icons.mjs
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 
-const BG = [255, 228, 208];
-const FUR = [184, 152, 116];
-const FUR_DARK = [96, 72, 52];
-const BELLY = [246, 234, 218];
-const EAR_IN = [240, 176, 160];
-const INK = [62, 42, 30];
-const BLUSH = [240, 150, 140];
-const HEART = [233, 92, 98];
-const CUSHION = [255, 247, 240];
+const BG = [255, 244, 233];
+const FUR = [206, 202, 184]; // pale silver-beige
+const STRIPE = [134, 130, 110]; // grey-olive tabby stripes
+const WHITE = [250, 248, 242];
+const EAR = [242, 150, 88]; // warm orange inside the ear
+const INK = [78, 70, 58];
+const NOSE = [236, 140, 120];
+const BLUSH = [244, 178, 164];
 
 // Shapes in a 0..1 coordinate space; later shapes paint over earlier ones.
 const inCircle = (x, y, cx, cy, r) => (x - cx) ** 2 + (y - cy) ** 2 <= r * r;
@@ -27,56 +26,72 @@ const inTri = (x, y, [ax, ay], [bx, by], [cx, cy]) => {
   const d3 = (x - ax) * (cy - ay) - (cx - ax) * (y - ay);
   return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
 };
-// Closed sleepy eye: a thin downward-curved arc.
-const inEyeArc = (x, y, cx, cy) => {
-  const r = Math.hypot(x - cx, y - (cy - 0.03));
-  return y > cy - 0.012 && Math.abs(r - 0.035) < 0.008 && Math.abs(x - cx) < 0.033;
-};
-// Heart from two circles and a triangle.
-const inHeart = (x, y, cx, cy, s) =>
-  inCircle(x, y, cx - s * 0.5, cy, s * 0.55) ||
-  inCircle(x, y, cx + s * 0.5, cy, s * 0.55) ||
-  inTri(x, y, [cx - s * 1.02, cy + s * 0.15], [cx + s * 1.02, cy + s * 0.15], [cx, cy + s * 1.3]);
 
-const body = (x, y) => inEllipse(x, y, 0.57, 0.65, 0.29, 0.18);
-const tail = (x, y) => inEllipse(x, y, 0.52, 0.8, 0.3, 0.05, -0.06);
-const head = (x, y) => inEllipse(x, y, 0.345, 0.57, 0.16, 0.135);
-// Tabby stripes: curved bands across the back, kept inside the body.
-const bodyStripe = (x, y) =>
-  body(x, y) &&
-  [0.5, 0.6, 0.7, 0.8].some((cx) => inEllipse(x, y, cx, 0.56, 0.022, 0.13, 0.25));
-// Rings on the tail.
-const tailRing = (x, y) => tail(x, y) && [0.34, 0.46, 0.58, 0.7].some((cx) => Math.abs(x - cx) < 0.018);
-// The tabby "M" on the forehead, plus cheek stripes.
-const forehead = (x, y) =>
+// Soft, uneven "watercolour" tint: low-frequency waves nudge the colour a little.
+const wash = (base, x, y, amount = 10) => {
+  const n = Math.sin(x * 17 + y * 5) + Math.sin(y * 13 - x * 7) * 0.7 + Math.sin((x + y) * 31) * 0.3;
+  return base.map((v) => Math.max(0, Math.min(255, Math.round(v + n * amount))));
+};
+
+// The body is one round ball.
+const CX = 0.52, CY = 0.54, R = 0.36;
+const polar = (x, y) => [Math.hypot(x - CX, y - CY) / R, Math.atan2(y - CY, x - CX)];
+const body = (x, y) => polar(x, y)[0] <= 1;
+
+// Tabby stripes wrap around the ball: bands that curve with the curl and fade out in places, like paint.
+const stripe = (x, y) => {
+  const [r, a] = polar(x, y);
+  if (r > 0.96 || r < 0.42) return false;
+  const band = Math.sin(a * 10 - r * 7 + Math.sin(r * 9) * 0.6);
+  const width = 0.35 + 0.25 * Math.sin(a * 3 + 1);
+  const breakUp = Math.sin(r * 13 + a * 2) > -0.55;
+  return band > width && breakUp;
+};
+// Slightly darker rim gives the ball some roundness.
+const rim = (x, y) => { const r = polar(x, y)[0]; return r > 0.93 && r <= 1; };
+
+// Head tucked in at the upper left, nose pointing to the middle.
+const head = (x, y) => inEllipse(x, y, 0.36, 0.36, 0.15, 0.125, 0.45);
+// The tabby "M" on the forehead: three short marks fanning toward the ear.
+const headStripe = (x, y) =>
   head(x, y) &&
-  (inEllipse(x, y, 0.345, 0.475, 0.011, 0.04) ||
-    inEllipse(x, y, 0.305, 0.48, 0.01, 0.035, 0.35) ||
-    inEllipse(x, y, 0.385, 0.48, 0.01, 0.035, -0.35));
-const cheeks = (x, y) =>
-  head(x, y) &&
-  (inEllipse(x, y, 0.2, 0.575, 0.035, 0.008, -0.15) ||
-    inEllipse(x, y, 0.2, 0.6, 0.035, 0.008, 0.1) ||
-    inEllipse(x, y, 0.49, 0.575, 0.035, 0.008, 0.15) ||
-    inEllipse(x, y, 0.49, 0.6, 0.035, 0.008, -0.1));
+  (inEllipse(x, y, 0.3, 0.3, 0.045, 0.011, 0.9) ||
+    inEllipse(x, y, 0.27, 0.34, 0.05, 0.011, 0.7) ||
+    inEllipse(x, y, 0.255, 0.385, 0.045, 0.011, 0.45));
+const muzzle = (x, y) => inEllipse(x, y, 0.43, 0.42, 0.06, 0.045, 0.45);
+const ear = (x, y) => inTri(x, y, [0.17, 0.33], [0.19, 0.15], [0.31, 0.25]);
+const earIn = (x, y) => inTri(x, y, [0.19, 0.305], [0.2, 0.19], [0.28, 0.255]);
+// Closed eye: a short curved line.
+const eye = (x, y) => {
+  const r = Math.hypot(x - 0.375, y - 0.31);
+  return Math.abs(r - 0.042) < 0.0065 && y > 0.335 && x > 0.345 && x < 0.415;
+};
+// Small white front paws tucked under the chin.
+const paws = (x, y) => inEllipse(x, y, 0.5, 0.36, 0.05, 0.03, -0.6) || inEllipse(x, y, 0.5, 0.47, 0.055, 0.03, 0.5);
+// Tail curling round the top edge, with rings and a darker tip near the head.
+const tail = (x, y) => { const [r, a] = polar(x, y); return r > 0.76 && r < 0.98 && a > -2.0 && a < -0.35; };
+const tailRing = (x, y) => tail(x, y) && (Math.sin(polar(x, y)[1] * 20) > 0.35 || polar(x, y)[1] < -1.8);
+const tailEdge = (x, y) => { const [r, a] = polar(x, y); return Math.abs(r - 0.76) < 0.012 && a > -2.0 && a < -0.35; };
+// Pale fur where the belly shows in the middle of the curl.
+const fold = (x, y) => inEllipse(x, y, 0.58, 0.49, 0.07, 0.035, 0.6);
 
 const layers = [
-  [CUSHION, (x, y) => inEllipse(x, y, 0.5, 0.8, 0.42, 0.12)],
-  [FUR, body], // curled body
-  [FUR_DARK, bodyStripe],
-  [FUR, tail], // tail wrapped around the front
-  [FUR_DARK, tailRing],
-  [FUR_DARK, (x, y) => inEllipse(x, y, 0.26, 0.81, 0.06, 0.042)], // dark tail tip
-  [FUR, (x, y) => inTri(x, y, [0.2, 0.47], [0.22, 0.31], [0.33, 0.42]) || inTri(x, y, [0.36, 0.42], [0.47, 0.31], [0.49, 0.47])], // ears
-  [EAR_IN, (x, y) => inTri(x, y, [0.225, 0.45], [0.235, 0.35], [0.3, 0.43]) || inTri(x, y, [0.39, 0.43], [0.46, 0.35], [0.465, 0.46])],
-  [FUR, head],
-  [FUR_DARK, forehead],
-  [FUR_DARK, cheeks],
-  [BELLY, (x, y) => inEllipse(x, y, 0.345, 0.635, 0.075, 0.045)], // muzzle
-  [INK, (x, y) => inEyeArc(x, y, 0.285, 0.555) || inEyeArc(x, y, 0.405, 0.555)],
-  [INK, (x, y) => inEllipse(x, y, 0.345, 0.615, 0.015, 0.01)], // nose
-  [BLUSH, (x, y) => inCircle(x, y, 0.24, 0.62, 0.022) || inCircle(x, y, 0.45, 0.62, 0.022)],
-  [HEART, (x, y) => inHeart(x, y, 0.73, 0.3, 0.065)],
+  [(x, y) => wash(FUR, x, y), body],
+  [(x, y) => wash([188, 184, 166], x, y), rim],
+  [(x, y) => wash(STRIPE, x, y, 14), stripe],
+  [(x, y) => wash([236, 232, 220], x, y, 5), fold],
+  [(x, y) => wash(FUR, x, y), tail],
+  [(x, y) => wash(STRIPE, x, y, 14), tailRing],
+  [(x, y) => wash([170, 166, 148], x, y, 6), tailEdge],
+  [(x, y) => wash(FUR, x, y), ear],
+  [(x, y) => wash(EAR, x, y, 8), earIn],
+  [(x, y) => wash([214, 210, 193], x, y), head],
+  [(x, y) => wash(STRIPE, x, y, 12), headStripe],
+  [(x, y) => wash(WHITE, x, y, 4), muzzle],
+  [(x, y) => wash(WHITE, x, y, 4), paws],
+  [INK, eye],
+  [NOSE, (x, y) => inEllipse(x, y, 0.465, 0.39, 0.013, 0.01)],
+  [BLUSH, (x, y) => inCircle(x, y, 0.37, 0.43, 0.019)],
 ];
 
 function render(size) {
@@ -90,7 +105,7 @@ function render(size) {
           const x = (i + (sx + 0.5) / SS) / size;
           const y = (j + (sy + 0.5) / SS) / size;
           let c = BG;
-          for (const [color, hit] of layers) if (hit(x, y)) c = color;
+          for (const [color, hit] of layers) if (hit(x, y)) c = typeof color === 'function' ? color(x, y) : color;
           acc[0] += c[0]; acc[1] += c[1]; acc[2] += c[2];
         }
       }
