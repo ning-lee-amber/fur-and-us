@@ -1,37 +1,41 @@
-/* 毛孩與我們: warm peach and cream, light by default with a dark mode. */
+/* 毛孩與我們: Morandi palette (dusty, low-saturation greige, rose and sage), light by default with a dark mode. */
 :root {
-  --bg: #FFF7F0;
-  --card: #FFFFFF;
-  --text: #4A3428;
-  --muted: #957A69;
-  --line: #F1E0D3;
-  --chip: #FBEDE2;
-  --primary: #E07A4F;
+  --bg: #F1EDE8;
+  --card: #FBF9F6;
+  --text: #4E4845;
+  --muted: #8C837C;
+  --line: #E2DBD3;
+  --chip: #EAE3DC;
+  --primary: #94716B; /* dusty rose */
   --primary-text: #FFFFFF;
-  --danger: #B42318;
-  --ok-bg: #E7F6EF;
-  --ok-text: #11643F;
-  --err-bg: #FDECEA;
-  --err-text: #9B1C13;
-  --shadow: 0 6px 24px rgba(74, 52, 40, 0.12);
+  --sage: #8E9C8A;
+  --sage-bg: #E3E8E0;
+  --danger: #9E4F45;
+  --ok-bg: #E3E8E0;
+  --ok-text: #4F6149;
+  --err-bg: #F1E1DE;
+  --err-text: #8A4A42;
+  --shadow: 0 6px 24px rgba(78, 72, 69, 0.10);
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #1A1412;
-    --card: #251D19;
-    --text: #F5E9E1;
-    --muted: #BBA395;
-    --line: #3B2F28;
-    --chip: #30251F;
-    --primary: #F0996F;
-    --primary-text: #2A140A;
-    --danger: #FF8A7A;
-    --ok-bg: #12301F;
-    --ok-text: #8FE0B4;
-    --err-bg: #3A1714;
-    --err-text: #FFB4A9;
+    --bg: #23211F;
+    --card: #2D2A28;
+    --text: #EAE4DE;
+    --muted: #ABA29A;
+    --line: #3E3A37;
+    --chip: #36322F;
+    --primary: #C9A9A3;
+    --primary-text: #2A201E;
+    --sage: #A7B4A3;
+    --sage-bg: #333A31;
+    --danger: #E3A39A;
+    --ok-bg: #333A31;
+    --ok-text: #BCCBB7;
+    --err-bg: #3D2C29;
+    --err-text: #E9B8B0;
     --shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
     color-scheme: dark;
   }
