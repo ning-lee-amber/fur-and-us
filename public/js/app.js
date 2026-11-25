@@ -151,6 +151,7 @@ async function tick(el) {
   el.classList.add('pending');
   try {
     state = await api('/api/logs', { method: 'POST', body: { taskId, catId, done } });
+    hist.loaded = null; // the calendar needs a fresh read next time
     render();
     if (!done) toast('已取消打勾');
   } catch (e) {
@@ -384,9 +385,14 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ---------- tabs ----------
-const currentTab = () => (location.hash === '#settings' ? 'settings' : 'today');
+const TABS = ['today', 'history', 'settings'];
+const currentTab = () => {
+  const t = location.hash.slice(1);
+  return TABS.includes(t) ? t : 'today';
+};
 function go(tab) {
-  if (currentTab() !== tab) history.replaceState(null, '', tab === 'today' ? location.pathname : '#settings');
+  if (currentTab() !== tab) history.replaceState(null, '', tab === 'today' ? location.pathname : `#${tab}`);
+  window.scrollTo(0, 0);
   render();
 }
 for (const b of document.querySelectorAll('.tabbar button')) b.addEventListener('click', () => go(b.dataset.tab));
@@ -397,8 +403,267 @@ function render() {
   const tab = currentTab();
   for (const b of document.querySelectorAll('.tabbar button')) b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false');
   if (tab === 'settings') renderSettings();
+  else if (tab === 'history') showHistory();
   else renderToday();
 }
+
+// ---------- History (紀錄) screen ----------
+// hist holds one month of ticks; filter is 'all', 'chore', or a cat id.
+const hist = { month: null, logs: [], filter: 'all', loading: false };
+const thisMonth = () => state.today.slice(0, 7);
+const BACKFILL_DAYS = 6; // same rule as the server: today plus the 6 days before
+
+function shiftMonth(month, by) {
+  const [y, m] = month.split('-').map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + by, 1));
+  return d.toISOString().slice(0, 7);
+}
+
+async function loadHistory(month) {
+  hist.loading = true;
+  try {
+    const r = await api(`/api/history?month=${month}`);
+    hist.month = r.month;
+    hist.logs = r.logs;
+  } finally {
+    hist.loading = false;
+  }
+}
+
+async function showHistory() {
+  if (!hist.month) hist.month = thisMonth();
+  if (!hist.loaded || hist.loaded !== hist.month) {
+    $('screen').innerHTML = '<p class="muted center pad">載入中…</p>';
+    try {
+      await loadHistory(hist.month);
+      hist.loaded = hist.month;
+    } catch (e) {
+      return handleError(e);
+    }
+  }
+  if (currentTab() === 'history') renderHistory();
+}
+
+// Does a tick belong to the current filter?
+function inFilter(log) {
+  if (hist.filter === 'all') return true;
+  if (hist.filter === 'chore') return log.cat_id === 0;
+  return log.cat_id === Number(hist.filter);
+}
+
+// How many ticks a full day would have for the current filter (active items only).
+function expectedPerDay() {
+  const catTasks = activeTasks('cat').length;
+  const chores = activeTasks('chore').length;
+  if (hist.filter === 'all') return activeCats().length * catTasks + chores;
+  if (hist.filter === 'chore') return chores;
+  return catTasks;
+}
+
+function renderHistory() {
+  const month = hist.month;
+  const [y, m] = month.split('-').map(Number);
+  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const firstWeekday = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
+  const logs = hist.logs.filter(inFilter);
+  const perDay = {};
+  for (const l of logs) perDay[l.done_date] = (perDay[l.done_date] || 0) + 1;
+  const expected = Math.max(1, expectedPerDay());
+
+  const cells = [];
+  for (let i = 0; i < firstWeekday; i++) cells.push('<span class="cal-cell blank"></span>');
+  for (let d = 1; d <= daysInMonth; d++) {
+    const date = `${month}-${String(d).padStart(2, '0')}`;
+    const n = perDay[date] || 0;
+    const ratio = n / expected;
+    const lv = n === 0 ? 0 : ratio < 0.25 ? 1 : ratio < 0.5 ? 2 : ratio < 0.8 ? 3 : 4;
+    const future = date > state.today;
+    const cls = `cal-cell lv${lv}${date === state.today ? ' today' : ''}${future ? ' future' : ''}`;
+    cells.push(
+      future
+        ? `<span class="${cls}" aria-hidden="true">${d}</span>`
+        : `<button class="${cls}" data-act="open-day" data-date="${date}" aria-label="${m} 月 ${d} 日，完成 ${n} 項">${d}</button>`
+    );
+  }
+
+  const filters = [
+    ['all', '全部', ''],
+    ...activeCats().map((c) => [String(c.id), c.name, `<span class="dot sw${c.color}" aria-hidden="true"></span>`]),
+    ['chore', '家事', ''],
+  ]
+    .map(
+      ([v, label, dot]) =>
+        `<button class="filter${String(hist.filter) === v ? ' on' : ''}" data-act="filter" data-v="${v}" aria-pressed="${String(hist.filter) === v}">${dot}${esc(label)}</button>`
+    )
+    .join('');
+
+  $('screen').innerHTML = `
+    <header class="top"><div><h1>紀錄</h1><p class="sub">點某一天看明細，7 天內可以補記</p></div></header>
+    <div class="filters" role="group" aria-label="篩選">${filters}</div>
+    <section class="card">
+      <div class="month-nav">
+        <button class="btn small" data-act="month" data-by="-1" aria-label="上個月">‹</button>
+        <strong>${y} 年 ${m} 月</strong>
+        <button class="btn small" data-act="month" data-by="1" aria-label="下個月" ${month >= thisMonth() ? 'disabled' : ''}>›</button>
+      </div>
+      <div class="cal">
+        ${WEEKDAYS.map((w) => `<span class="cal-head">${w}</span>`).join('')}
+        ${cells.join('')}
+      </div>
+      <div class="legend" aria-hidden="true">少<span class="cal-key lv0"></span><span class="cal-key lv1"></span><span class="cal-key lv2"></span><span class="cal-key lv3"></span><span class="cal-key lv4"></span>多</div>
+    </section>
+    ${renderMonthStats(logs, m)}`;
+}
+
+function renderMonthStats(logs, m) {
+  // Who did how much this month.
+  const byUser = state.users
+    .map((u) => ({ u, n: logs.filter((l) => l.user_id === u.id).length }))
+    .filter((x) => x.n > 0 || state.users.length <= 2);
+  const maxUser = Math.max(1, ...byUser.map((x) => x.n));
+  const people = byUser
+    .map(
+      ({ u, n }) => `<div class="stat-row">
+        <span class="who ${userTone(u.id)}" aria-hidden="true">${esc(initial(u.name))}</span>
+        <span class="stat-name">${esc(u.name)}</span>
+        <span class="bar"><span class="bar-fill ${userTone(u.id)} w${Math.round((n / maxUser) * 10)}"></span></span>
+        <span class="stat-n">${n} 次</span>
+      </div>`
+    )
+    .join('');
+
+  // Each item: how many times this month (per cat for care items).
+  const count = (taskId, catId) => logs.filter((l) => l.task_id === taskId && l.cat_id === catId).length;
+  const catsShown = hist.filter === 'all' ? activeCats() : hist.filter === 'chore' ? [] : activeCats().filter((c) => String(c.id) === String(hist.filter));
+  const careRows = catsShown.length
+    ? activeTasks('cat')
+        .map((t) => {
+          const parts = catsShown.map((c) => (catsShown.length > 1 ? `${esc(c.name)} ${count(t.id, c.id)}` : `${count(t.id, c.id)} 次`));
+          return `<div class="stat-row"><span class="row-ico" aria-hidden="true">${esc(t.icon)}</span><span class="stat-name">${esc(t.name)}</span><span class="stat-detail">${parts.join('・')}</span></div>`;
+        })
+        .join('')
+    : '';
+  const choreRows =
+    hist.filter === 'all' || hist.filter === 'chore'
+      ? activeTasks('chore')
+          .map(
+            (t) =>
+              `<div class="stat-row"><span class="row-ico" aria-hidden="true">${esc(t.icon)}</span><span class="stat-name">${esc(t.name)}</span><span class="stat-detail">${count(t.id, 0)} 次</span></div>`
+          )
+          .join('')
+      : '';
+
+  return `
+    <h2 class="section-title">${m} 月誰做了多少</h2>
+    <section class="card">${people || '<p class="muted">這個月還沒有紀錄。</p>'}</section>
+    <h2 class="section-title">${m} 月各項目次數</h2>
+    <section class="card">
+      ${careRows ? `<h3 class="stat-group">貓咪照顧</h3>${careRows}` : ''}
+      ${choreRows ? `<h3 class="stat-group">家事</h3>${choreRows}` : ''}
+    </section>`;
+}
+
+// One day's details in the bottom sheet. Within the last 7 days it can be edited like the Today screen.
+function renderDaySheet(date) {
+  const [y, m, d] = date.split('-').map(Number);
+  const wd = WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+  const ago = daysBetween(date, state.today);
+  const editable = ago >= 0 && ago <= BACKFILL_DAYS;
+  const dayLogs = hist.logs.filter((l) => l.done_date === date);
+  const logFor = (taskId, catId) => dayLogs.find((l) => l.task_id === taskId && l.cat_id === catId);
+  // A tick added later (補記) has no real time of day.
+  const when = (l) => (twDate(l.created_at) === l.done_date ? twTime(l.created_at) : '補記');
+
+  let body;
+  if (editable) {
+    const catBlocks = activeCats()
+      .map((cat) => {
+        const chips = activeTasks('cat')
+          .map((t) => {
+            const l = logFor(t.id, cat.id);
+            const badge = l ? `<span class="who ${userTone(l.user_id)}" aria-hidden="true">${esc(initial(userName(l.user_id)))}</span>` : '';
+            return `<button class="chip ${l ? 'done' : ''}" data-act="day-tick" data-date="${date}" data-task="${t.id}" data-cat="${cat.id}" aria-pressed="${!!l}" aria-label="${esc(`${cat.name} ${t.name}${l ? `，${userName(l.user_id)}做了` : ''}`)}">
+              <span class="chip-ico" aria-hidden="true">${esc(t.icon)}</span><span class="chip-name">${esc(t.name)}</span>${badge}
+            </button>`;
+          })
+          .join('');
+        return `<h4 class="cat-head small-head"><span class="avatar sw${cat.color}" aria-hidden="true">${esc(initial(cat.name))}</span>${esc(cat.name)}</h4><div class="chips">${chips}</div>`;
+      })
+      .join('');
+    const choreRows = activeTasks('chore')
+      .map((t) => {
+        const l = logFor(t.id, 0);
+        const sub = l ? `<span class="who ${userTone(l.user_id)}" aria-hidden="true">${esc(initial(userName(l.user_id)))}</span>${esc(userName(l.user_id))} · ${when(l)}` : '沒做';
+        return `<button class="row ${l ? 'done' : ''}" data-act="day-tick" data-date="${date}" data-task="${t.id}" data-cat="0" aria-pressed="${!!l}">
+          <span class="row-ico" aria-hidden="true">${esc(t.icon)}</span>
+          <span class="row-text"><span class="row-name">${esc(t.name)}</span><span class="row-sub">${sub}</span></span>
+          <span class="check" aria-hidden="true">${l ? '✓' : ''}</span>
+        </button>`;
+      })
+      .join('');
+    body = `${catBlocks}<h4 class="small-head">家事</h4><div class="card list flat">${choreRows}</div>
+      <p class="muted small">${ago === 0 ? '這是今天。' : '點一下補記，再點一次取消。'}</p>`;
+  } else {
+    const items = dayLogs
+      .map((l) => {
+        const t = state.tasks.find((x) => x.id === l.task_id);
+        const cat = state.cats.find((c) => c.id === l.cat_id);
+        return `<div class="stat-row"><span class="row-ico" aria-hidden="true">${esc(t?.icon ?? '•')}</span>
+          <span class="stat-name">${cat ? `${esc(cat.name)} ` : ''}${esc(t?.name ?? '已刪除的項目')}</span>
+          <span class="stat-detail"><span class="who ${userTone(l.user_id)}" aria-hidden="true">${esc(initial(userName(l.user_id)))}</span> ${when(l)}</span></div>`;
+      })
+      .join('');
+    body = `${items || '<p class="muted">這天沒有紀錄。</p>'}<p class="muted small">超過 7 天的紀錄只能查看，不能修改。</p>`;
+  }
+
+  $('sheet').innerHTML = `
+    <h3>${m} 月 ${d} 日 星期${wd}</h3>
+    <p id="sheet-message" class="message" hidden></p>
+    ${body}
+    <button class="btn ghost" data-act="close-sheet">關閉</button>`;
+}
+
+function openDay(date) {
+  renderDaySheet(date);
+  $('sheet').hidden = false;
+  $('sheet-backdrop').hidden = false;
+  $('sheet').scrollTop = 0;
+}
+
+async function dayTick(el) {
+  if (busy) return;
+  const { date } = el.dataset;
+  const done = el.getAttribute('aria-pressed') !== 'true';
+  busy = true;
+  el.classList.add('pending');
+  try {
+    state = await api('/api/logs', { method: 'POST', body: { taskId: Number(el.dataset.task), catId: Number(el.dataset.cat), done, date } });
+    await loadHistory(hist.month);
+    renderDaySheet(date);
+    renderHistory();
+  } catch (e) {
+    el.classList.remove('pending');
+    if (e.status === 401) return handleError(e);
+    setMessage('sheet-message', e.message);
+  } finally {
+    busy = false;
+  }
+}
+
+Object.assign(actions, {
+  'open-day': (el) => openDay(el.dataset.date),
+  'day-tick': (el) => dayTick(el),
+  filter: (el) => {
+    hist.filter = el.dataset.v === 'all' || el.dataset.v === 'chore' ? el.dataset.v : Number(el.dataset.v);
+    renderHistory();
+  },
+  month: (el) => {
+    const next = shiftMonth(hist.month, Number(el.dataset.by));
+    if (next > thisMonth()) return;
+    hist.month = next;
+    showHistory();
+  },
+});
 
 function handleError(e) {
   if (e.status === 401) return showLogin('登入已過期，請重新登入。');
@@ -475,6 +740,7 @@ document.addEventListener('visibilitychange', async () => {
   if (state && !$('app-view').hidden) {
     try {
       state = await api('/api/state');
+      hist.loaded = null;
       render();
     } catch (e) {
       handleError(e);

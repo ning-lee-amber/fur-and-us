@@ -1,9 +1,9 @@
 import { requireSession } from '../../lib/auth.js';
 import { loadState } from '../../lib/state.js';
-import { todayTW } from '../../lib/time.js';
+import { BACKFILL_DAYS, daysAgo, isDate, todayTW } from '../../lib/time.js';
 import { error, json, now, readJson, sameOrigin } from '../../lib/util.js';
 
-// Tick (done = true) or untick (done = false) an item for today. Either person can untick.
+// Tick (done = true) or untick (done = false) an item for a day. Either person can untick.
 export async function onRequestPost({ request, env }) {
   if (!sameOrigin(request)) return error('來源不正確', 403);
   const auth = await requireSession(env, request);
@@ -23,13 +23,20 @@ export async function onRequestPost({ request, env }) {
     if (!cat) return error('找不到這隻貓咪', 404, auth.headers);
   }
 
+  // Ticks are for today, or a missed day within the last week.
   const today = todayTW();
+  const date = body.date === undefined ? today : body.date;
+  if (!isDate(date)) return error('日期格式不正確', 400, auth.headers);
+  const ago = daysAgo(date, today);
+  if (ago < 0) return error('不能記未來的日子', 400, auth.headers);
+  if (ago > BACKFILL_DAYS) return error(`只能補記 ${BACKFILL_DAYS + 1} 天內的紀錄`, 400, auth.headers);
+
   if (body.done) {
     await env.DB.prepare('INSERT OR IGNORE INTO logs (task_id, cat_id, user_id, done_date, created_at) VALUES (?, ?, ?, ?, ?)')
-      .bind(taskId, catId, auth.s.user.id, today, now())
+      .bind(taskId, catId, auth.s.user.id, date, now())
       .run();
   } else {
-    await env.DB.prepare('DELETE FROM logs WHERE task_id = ? AND cat_id = ? AND done_date = ?').bind(taskId, catId, today).run();
+    await env.DB.prepare('DELETE FROM logs WHERE task_id = ? AND cat_id = ? AND done_date = ?').bind(taskId, catId, date).run();
   }
   return json(await loadState(env, auth.s.user), 200, auth.headers);
 }
