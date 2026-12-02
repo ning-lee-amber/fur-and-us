@@ -593,7 +593,55 @@ function renderHistory() {
       </div>
       <div class="legend" aria-hidden="true">少<span class="cal-key lv0"></span><span class="cal-key lv1"></span><span class="cal-key lv2"></span><span class="cal-key lv3"></span><span class="cal-key lv4"></span>多</div>
     </section>
+    ${renderHabitLog(m)}
     ${renderMonthStats(logs, m)}`;
+}
+
+// "12/2（二）"
+function shortDate(date) {
+  const [y, mo, d] = date.split('-').map(Number);
+  return `${mo}/${d}（${WEEKDAYS[new Date(Date.UTC(y, mo - 1, d)).getUTCDay()]}）`;
+}
+
+// 習慣紀錄: every habit session this month with its date and time, newest first.
+// Habits ticked without details (older ticks, or items that don't record time) are listed too.
+function renderHabitLog(m) {
+  if (hist.filter !== 'all' && hist.filter !== 'habit') return '';
+  const habitIds = new Set(state.tasks.filter((t) => groupOf(t) === 'habit').map((t) => t.id));
+  const items = hist.entries
+    .filter((e) => habitIds.has(e.task_id))
+    .map((e) => ({ date: e.done_date, time: e.start_time, e }));
+  const withEntries = new Set(items.map((x) => `${x.e.task_id}:${x.date}`));
+  for (const l of hist.logs) {
+    if (!habitIds.has(l.task_id) || withEntries.has(`${l.task_id}:${l.done_date}`)) continue;
+    const sameDay = twDate(l.created_at) === l.done_date;
+    items.push({ date: l.done_date, time: sameDay ? twTime(l.created_at) : '', l });
+  }
+  items.sort((a, b) => (a.date === b.date ? (b.time || '').localeCompare(a.time || '') : b.date.localeCompare(a.date)));
+
+  const rows = items
+    .map((x) => {
+      const taskId = x.e ? x.e.task_id : x.l.task_id;
+      const t = taskById(taskId);
+      const detail = x.e
+        ? `${fmtMinutes(x.e.minutes)}${x.e.distance_km ? ` · ${fmtKm(x.e.distance_km)}` : ''}`
+        : x.time
+          ? '打勾'
+          : '補記';
+      const when = `<span class="log-when"><span class="log-date">${shortDate(x.date)}</span><span class="log-time">${x.time || '—'}</span></span>`;
+      const text = `<span class="row-ico" aria-hidden="true">${esc(t?.icon ?? '•')}</span>
+        <span class="row-text"><span class="row-name">${esc(t?.name ?? '已刪除的項目')}</span><span class="row-sub">${esc(detail)}</span></span>`;
+      // Records within the last 7 days open their edit form.
+      const editable = x.e && !isViewer() && daysBetween(x.date, state.today) <= BACKFILL_DAYS;
+      return editable
+        ? `<button class="row log-row" data-act="edit-entry" data-id="${x.e.id}" data-task="${taskId}" data-date="${x.date}">${when}${text}<span class="chev" aria-hidden="true">✎</span></button>`
+        : `<div class="row log-row">${when}${text}</div>`;
+    })
+    .join('');
+
+  return `
+    <h2 class="section-title">${m} 月習慣紀錄</h2>
+    <section class="card list">${rows || '<p class="muted pad">這個月還沒有習慣紀錄。</p>'}</section>`;
 }
 
 function renderMonthStats(logs, m) {
