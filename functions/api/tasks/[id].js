@@ -39,6 +39,15 @@ export async function onRequestPatch({ request, env, params }) {
     sets.push('habit = ?');
     vals.push(body.habit ? 1 : 0);
   }
+  // Recording time / distance is for chores and habits (done once per home, not per cat).
+  if ('timed' in body && task.kind === 'chore') {
+    sets.push('timed = ?');
+    vals.push(body.timed ? 1 : 0);
+  }
+  if ('trackDistance' in body && task.kind === 'chore') {
+    sets.push('track_distance = ?');
+    vals.push(body.trackDistance ? 1 : 0);
+  }
   if ('optional' in body) {
     sets.push('optional = ?');
     vals.push(body.optional ? 1 : 0);

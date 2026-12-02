@@ -122,16 +122,20 @@ function renderToday() {
       .map((t) => {
         const s = status(t, null);
         let sub;
-        if (s.done) sub = `<span class="who ${userTone(s.by)}" aria-hidden="true">${esc(initial(userName(s.by)))}</span>${esc(userName(s.by))} · ${twTime(s.at)}`;
+        // Timed habits (跑步…) show today's records and open the record form when tapped.
+        const entries = t.timed ? state.todayEntries.filter((e) => e.task_id === t.id) : [];
+        if (t.timed && entries.length) sub = entrySummary(entries);
+        else if (s.done) sub = `<span class="who ${userTone(s.by)}" aria-hidden="true">${esc(initial(userName(s.by)))}</span>${esc(userName(s.by))} · ${twTime(s.at)}`;
         else if (s.overdue) sub = s.days > 99 ? '很久沒做了' : `已 ${s.days} 天沒做`;
         else if (s.due) sub = '今天該做了';
         else if (s.hasLast) sub = `${s.days === 0 ? '今天' : `${s.days} 天前`} · ${esc(userName(s.lastBy))}`;
         else sub = t.optional ? '非必要' : `每 ${t.interval_days} 天`;
         const cls = `${s.done ? 'done' : s.overdue ? 'overdue' : s.due ? 'due' : ''}${t.optional ? ' optional' : ''}`;
-        return `<button class="row ${cls}" data-act="tick" data-task="${t.id}" data-cat="0" aria-pressed="${s.done}">
+        const act = t.timed ? `data-act="entry-sheet" data-date="${state.today}"` : 'data-act="tick" data-cat="0"';
+        return `<button class="row ${cls}" ${act} data-task="${t.id}" aria-pressed="${s.done}">
           <span class="row-ico" aria-hidden="true">${esc(t.icon)}</span>
-          <span class="row-text"><span class="row-name">${esc(t.name)}</span><span class="row-sub">${sub}</span></span>
-          <span class="check" aria-hidden="true">${s.done ? '✓' : ''}</span>
+          <span class="row-text"><span class="row-name">${esc(t.name)}${t.timed ? ' <span class="timed-tag">⏱</span>' : ''}</span><span class="row-sub">${sub}</span></span>
+          <span class="check" aria-hidden="true">${s.done ? '✓' : t.timed ? '＋' : ''}</span>
         </button>`;
       })
       .join('');
@@ -331,6 +335,18 @@ function taskSheet(task, group) {
       <div>非必要（不提醒）<small>需要時才做，例如餵藥。不會變紅色、不會在晚上提醒。</small></div>
       <span class="switch"><input type="checkbox" id="task-optional" ${optional ? 'checked' : ''}><span></span></span>
     </label>
+    ${
+      g === 'cat'
+        ? ''
+        : `<label class="toggle-row">
+      <div>記錄時間 ⏱<small>點開時填開始時間和持續多久，一天可以記很多筆，例如跑步。</small></div>
+      <span class="switch"><input type="checkbox" id="task-timed" ${task?.timed ? 'checked' : ''}><span></span></span>
+    </label>
+    <label class="toggle-row" id="task-distance-row" ${task?.timed ? '' : 'hidden'}>
+      <div>也記錄距離<small>例如跑了 5.2 公里，可以不填。</small></div>
+      <span class="switch"><input type="checkbox" id="task-distance" ${task?.track_distance ? 'checked' : ''}><span></span></span>
+    </label>`
+    }
     <div class="field" id="task-interval" ${optional ? 'hidden' : ''}><span>多久做一次</span>
       <div class="stepper">
         <button class="btn small" data-act="step" data-d="-1" aria-label="少一天">−</button>
@@ -399,6 +415,10 @@ const actions = {
     const name = $('task-name').value.trim();
     if (!name) return setMessage('sheet-message', '請輸入項目名稱。');
     const body = { name, intervalDays: Number($('task-days').textContent), optional: $('task-optional').checked };
+    if ($('task-timed')) {
+      body.timed = $('task-timed').checked;
+      body.trackDistance = body.timed && $('task-distance').checked;
+    }
     const icon = $('task-icon').value.trim();
     if (icon) body.icon = icon;
     const id = el.dataset.id;
@@ -465,7 +485,7 @@ function render() {
 
 // ---------- History (紀錄) screen ----------
 // hist holds one month of ticks; filter is 'all', 'chore', or a cat id.
-const hist = { month: null, logs: [], filter: 'all', loading: false };
+const hist = { month: null, logs: [], entries: [], filter: 'all', loading: false };
 const thisMonth = () => state.today.slice(0, 7);
 const BACKFILL_DAYS = 6; // same rule as the server: today plus the 6 days before
 
@@ -481,6 +501,7 @@ async function loadHistory(month) {
     const r = await api(`/api/history?month=${month}`);
     hist.month = r.month;
     hist.logs = r.logs;
+    hist.entries = r.entries || [];
   } finally {
     hist.loading = false;
   }
@@ -604,12 +625,20 @@ function renderMonthStats(logs, m) {
         })
         .join('')
     : '';
+  // Timed habits: number of sessions, total time and distance this month.
+  const timedTotal = (taskId) => {
+    const list = hist.entries.filter((e) => e.task_id === taskId);
+    if (!list.length) return '0 次';
+    const min = list.reduce((a, e) => a + e.minutes, 0);
+    const km = list.reduce((a, e) => a + (e.distance_km || 0), 0);
+    return esc(`${list.length} 次・共 ${fmtMinutes(min)}${km ? `・${fmtKm(km)}` : ''}`);
+  };
   const onceRows = (g) =>
     hist.filter === 'all' || hist.filter === g
       ? activeTasks(g)
           .map(
             (t) =>
-              `<div class="stat-row"><span class="row-ico" aria-hidden="true">${esc(t.icon)}</span><span class="stat-name">${esc(t.name)}</span><span class="stat-detail">${count(t.id, 0)} 次</span></div>`
+              `<div class="stat-row"><span class="row-ico" aria-hidden="true">${esc(t.icon)}</span><span class="stat-name">${esc(t.name)}</span><span class="stat-detail">${t.timed ? timedTotal(t.id) : `${count(t.id, 0)} 次`}</span></div>`
           )
           .join('')
       : '';
@@ -658,8 +687,15 @@ function renderDaySheet(date) {
       activeTasks(g)
         .map((t) => {
           const l = logFor(t.id, 0);
-          const sub = l ? `<span class="who ${userTone(l.user_id)}" aria-hidden="true">${esc(initial(userName(l.user_id)))}</span>${esc(userName(l.user_id))} · ${when(l)}` : '沒做';
-          return `<button class="row ${l ? 'done' : ''}${t.optional ? ' optional' : ''}" data-act="day-tick" data-date="${date}" data-task="${t.id}" data-cat="0" aria-pressed="${!!l}">
+          const entries = t.timed ? hist.entries.filter((e) => e.task_id === t.id && e.done_date === date) : [];
+          const sub = entries.length
+            ? entrySummary(entries)
+            : l
+              ? `<span class="who ${userTone(l.user_id)}" aria-hidden="true">${esc(initial(userName(l.user_id)))}</span>${esc(userName(l.user_id))} · ${when(l)}`
+              : '沒做';
+          // Timed habits open the record form for that day instead of ticking.
+          const act = t.timed ? 'data-act="entry-sheet"' : 'data-act="day-tick" data-cat="0"';
+          return `<button class="row ${l ? 'done' : ''}${t.optional ? ' optional' : ''}" ${act} data-date="${date}" data-task="${t.id}" aria-pressed="${!!l}">
             <span class="row-ico" aria-hidden="true">${esc(t.icon)}</span>
             <span class="row-text"><span class="row-name">${esc(t.name)}</span><span class="row-sub">${sub}</span></span>
             <span class="check" aria-hidden="true">${l ? '✓' : ''}</span>
@@ -677,6 +713,16 @@ function renderDaySheet(date) {
       .map((l) => {
         const t = state.tasks.find((x) => x.id === l.task_id);
         const cat = state.cats.find((c) => c.id === l.cat_id);
+        // Timed habits list each session with its details.
+        const entries = hist.entries.filter((e) => e.task_id === l.task_id && e.done_date === date);
+        if (entries.length)
+          return entries
+            .map(
+              (e) => `<div class="stat-row"><span class="row-ico" aria-hidden="true">${esc(t?.icon ?? '•')}</span>
+                <span class="stat-name">${esc(t?.name ?? '已刪除的項目')}</span>
+                <span class="stat-detail">${esc(entryLine(e))}</span></div>`
+            )
+            .join('');
         return `<div class="stat-row"><span class="row-ico" aria-hidden="true">${esc(t?.icon ?? '•')}</span>
           <span class="stat-name">${cat ? `${esc(cat.name)} ` : ''}${esc(t?.name ?? '已刪除的項目')}</span>
           <span class="stat-detail"><span class="who ${userTone(l.user_id)}" aria-hidden="true">${esc(initial(userName(l.user_id)))}</span> ${when(l)}</span></div>`;
@@ -719,6 +765,109 @@ async function dayTick(el) {
   }
 }
 
+// ---------- Timed habit records (跑步 07:30 · 45 分鐘 · 5.2 公里) ----------
+const fmtMinutes = (m) => (m >= 60 ? `${Math.floor(m / 60)} 小時${m % 60 ? ` ${m % 60} 分` : ''}` : `${m} 分鐘`);
+const fmtKm = (km) => `${Math.round(km * 100) / 100} 公里`;
+const entryLine = (e) => `${e.start_time} 開始 · ${fmtMinutes(e.minutes)}${e.distance_km ? ` · ${fmtKm(e.distance_km)}` : ''}`;
+
+// One record: its own line; several: count and totals.
+function entrySummary(list) {
+  if (list.length === 1) return esc(entryLine(list[0]));
+  const min = list.reduce((a, e) => a + e.minutes, 0);
+  const km = list.reduce((a, e) => a + (e.distance_km || 0), 0);
+  return esc(`${list.length} 次 · 共 ${fmtMinutes(min)}${km ? ` · ${fmtKm(km)}` : ''}`);
+}
+
+// Records for a task on a date: today's come with the state, other days with the month's history.
+const entriesFor = (taskId, date) =>
+  (date === state.today ? state.todayEntries : hist.entries.filter((e) => e.done_date === date)).filter((e) => e.task_id === taskId);
+
+const nowHHMM = () => new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(11, 16);
+const QUICK_MINUTES = [15, 30, 45, 60, 90];
+
+// The record form in the bottom sheet. `editing` is a record to change, or null to add a new one.
+function entrySheet(taskId, date, editing = null) {
+  const t = taskById(taskId);
+  const list = entriesFor(taskId, date);
+  const [, m, d] = date.split('-').map(Number);
+  const rows = list
+    .map(
+      (e) => `<button class="row entry-row${editing?.id === e.id ? ' editing' : ''}" data-act="edit-entry" data-id="${e.id}" data-task="${taskId}" data-date="${date}">
+        <span class="row-text"><span class="row-name">${esc(entryLine(e))}</span><span class="row-sub"><span class="who ${userTone(e.user_id)}" aria-hidden="true">${esc(initial(userName(e.user_id)))}</span>${esc(userName(e.user_id))}</span></span>
+        <span class="chev" aria-hidden="true">✎</span>
+      </button>`
+    )
+    .join('');
+  const quick = QUICK_MINUTES.map((q) => `<button class="btn small quick" data-act="quick-min" data-v="${q}">${q}</button>`).join('');
+  openSheet(`
+    <h3>${esc(t.icon)} ${esc(t.name)}<span class="muted small"> · ${date === state.today ? '今天' : `${m} 月 ${d} 日`}</span></h3>
+    <p id="sheet-message" class="message" hidden></p>
+    ${rows ? `<div class="card list flat">${rows}</div>` : ''}
+    <h4 class="small-head">${editing ? '修改這筆紀錄' : rows ? '再記一筆' : '新增紀錄'}</h4>
+    <div class="two-col">
+      <label class="field"><span>開始時間</span><input id="entry-start" type="time" value="${editing ? editing.start_time : nowHHMM()}"></label>
+      <label class="field"><span>持續（分鐘）</span><input id="entry-min" type="number" inputmode="numeric" min="1" max="600" value="${editing?.minutes ?? ''}" placeholder="例如 45"></label>
+    </div>
+    <div class="quick-row" role="group" aria-label="常用分鐘數">${quick}</div>
+    ${t.track_distance ? `<label class="field"><span>距離（公里，可不填）</span><input id="entry-km" type="number" inputmode="decimal" min="0" step="0.1" value="${editing?.distance_km ?? ''}" placeholder="例如 5.2"></label>` : ''}
+    <button class="btn primary" data-act="save-entry" data-task="${taskId}" data-date="${date}" data-id="${editing?.id ?? ''}">${editing ? '儲存修改' : '記下來'}</button>
+    ${editing ? `<button class="btn danger" data-act="delete-entry" data-id="${editing.id}" data-task="${taskId}" data-date="${date}">刪除這筆</button>` : ''}
+    <button class="btn ghost" data-act="close-sheet">關閉</button>`);
+}
+
+// After a record changes: today's numbers come back with the state; other days need the month again.
+async function afterEntryChange(date, message) {
+  hist.loaded = null;
+  if (date !== state.today || currentTab() === 'history') {
+    await loadHistory(hist.month || thisMonth());
+    hist.loaded = hist.month;
+  }
+  closeSheet();
+  render();
+  toast(message);
+}
+
+async function saveEntry(el) {
+  const { task, date, id } = el.dataset;
+  const minutes = Number($('entry-min').value);
+  if (!$('entry-start').value) return setMessage('sheet-message', '請填開始時間。');
+  if (!Number.isInteger(minutes) || minutes < 1) return setMessage('sheet-message', '請填持續幾分鐘。');
+  const body = { start: $('entry-start').value, minutes };
+  const km = $('entry-km')?.value;
+  if (km !== undefined) body.distanceKm = km === '' ? null : Number(km);
+  try {
+    if (id) state = await api(`/api/entries/${id}`, { method: 'PATCH', body });
+    else state = await api('/api/entries', { method: 'POST', body: { ...body, taskId: Number(task), date } });
+    await afterEntryChange(date, id ? '已更新' : '已記下來');
+  } catch (e) {
+    if (e.status === 401) return handleError(e);
+    setMessage('sheet-message', e.message);
+  }
+}
+
+async function deleteEntry(el) {
+  if (!confirmTwice(el, '再按一次確認刪除')) return;
+  try {
+    state = await api(`/api/entries/${el.dataset.id}`, { method: 'DELETE' });
+    await afterEntryChange(el.dataset.date, '已刪除');
+  } catch (e) {
+    if (e.status === 401) return handleError(e);
+    setMessage('sheet-message', e.message);
+  }
+}
+
+Object.assign(actions, {
+  'entry-sheet': (el) => entrySheet(Number(el.dataset.task), el.dataset.date),
+  'edit-entry': (el) => {
+    const e = entriesFor(Number(el.dataset.task), el.dataset.date).find((x) => x.id === Number(el.dataset.id));
+    if (e) entrySheet(Number(el.dataset.task), el.dataset.date, e);
+  },
+  'quick-min': (el) => ($('entry-min').value = el.dataset.v),
+  'save-entry': (el) => saveEntry(el),
+  'delete-entry': (el) => deleteEntry(el),
+});
+['entry-sheet', 'edit-entry', 'save-entry', 'delete-entry'].forEach((a) => EDIT_ACTIONS.add(a));
+
 // ---------- notifications ----------
 const notifyCard = createNotifyCard({ toast });
 document.addEventListener('change', (e) => {
@@ -726,6 +875,8 @@ document.addEventListener('change', (e) => {
   if (key) notifyCard.setPref(key, e.target.checked);
   // 非必要 items have no "every N days".
   if (e.target.id === 'task-optional') $('task-interval').hidden = e.target.checked;
+  // Distance only makes sense when time is recorded.
+  if (e.target.id === 'task-timed') $('task-distance-row').hidden = !e.target.checked;
 });
 // Tapping a notification opens the app on the Today screen.
 registerServiceWorker(() => {

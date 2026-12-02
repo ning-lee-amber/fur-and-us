@@ -16,8 +16,10 @@ export async function onRequestPost({ request, env, waitUntil }) {
   if (!Number.isInteger(taskId) || !Number.isInteger(catId) || typeof body?.done !== 'boolean')
     return error('資料格式不正確', 400, auth.headers);
 
-  const task = await env.DB.prepare('SELECT kind FROM tasks WHERE id = ? AND archived = 0').bind(taskId).first();
+  const task = await env.DB.prepare('SELECT kind, timed FROM tasks WHERE id = ? AND archived = 0').bind(taskId).first();
   if (!task) return error('找不到這個項目', 404, auth.headers);
+  // Items that record time are ticked by adding a record (/api/entries), not here.
+  if (task.timed) return error('這個項目要記錄時間，請點開填寫', 400, auth.headers);
   if (task.kind === 'chore' && catId !== 0) return error('家事不用選貓咪', 400, auth.headers);
   if (task.kind === 'cat') {
     const cat = await env.DB.prepare('SELECT id FROM cats WHERE id = ? AND archived = 0').bind(catId).first();

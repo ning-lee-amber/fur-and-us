@@ -23,6 +23,9 @@ export async function onRequestPost({ request, env }) {
   const kind = group === 'cat' ? 'cat' : 'chore';
   const habit = group === 'habit' ? 1 : 0;
   const optional = body?.optional === true ? 1 : 0;
+  // Recording time / distance only for chores and habits.
+  const timed = kind === 'chore' && body?.timed === true ? 1 : 0;
+  const trackDistance = timed && body?.trackDistance === true ? 1 : 0;
 
   const count = await env.DB.prepare('SELECT COUNT(*) AS n FROM tasks WHERE archived = 0').first();
   if (count.n >= 40) return error('項目太多了', 400, auth.headers);
@@ -32,9 +35,10 @@ export async function onRequestPost({ request, env }) {
     .bind(kind, habit)
     .first();
   await env.DB.prepare(
-    'INSERT INTO tasks (id, kind, name, icon, interval_days, habit, optional, sort_order, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    `INSERT INTO tasks (id, kind, name, icon, interval_days, habit, optional, timed, track_distance, sort_order, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   )
-    .bind(ids.id + 1, kind, name, icon, interval, habit, optional, order.so + 1, now())
+    .bind(ids.id + 1, kind, name, icon, interval, habit, optional, timed, trackDistance, order.so + 1, now())
     .run();
   return json(await loadState(env, auth.s.user), 200, auth.headers);
 }

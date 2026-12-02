@@ -357,3 +357,13 @@ h3 { font-size: 16px; margin: 0 0 8px; }
 }
 .seg input:checked + span { background: var(--primary); border-color: var(--primary); color: var(--primary-text); }
 .seg input:focus-visible + span { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* Timed habits (跑步…) */
+.timed-tag { font-size: 12px; opacity: 0.7; }
+.quick-row { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 4px; }
+.quick-row .btn.small.quick { padding: 6px 12px; }
+.entry-row.editing { background: var(--sage-bg); }
+.sheet input[type="time"], .sheet input[type="number"] {
+  width: 100%; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); font-size: 16px;
+}
+.sheet .field input[type="time"] { min-height: 46px; }
