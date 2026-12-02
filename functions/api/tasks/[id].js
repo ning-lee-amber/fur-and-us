@@ -1,16 +1,16 @@
-import { requireSession } from '../../../lib/auth.js';
+import { requireEditor } from '../../../lib/auth.js';
 import { loadState } from '../../../lib/state.js';
 import { cleanIcon, cleanInt, cleanName } from '../../../lib/validate.js';
 import { error, json, readJson, sameOrigin } from '../../../lib/util.js';
 
-// Edit an item's name, icon or "every N days", or hide (archive) / bring back an item.
+// Edit an item's name, icon, "every N days", 非必要 or section, or hide (archive) / bring back an item.
 export async function onRequestPatch({ request, env, params }) {
   if (!sameOrigin(request)) return error('來源不正確', 403);
-  const auth = await requireSession(env, request);
+  const auth = await requireEditor(env, request);
   if (auth.response) return auth.response;
 
   const id = Number(params.id);
-  const task = await env.DB.prepare('SELECT id FROM tasks WHERE id = ?').bind(id).first();
+  const task = await env.DB.prepare('SELECT id, kind FROM tasks WHERE id = ?').bind(id).first();
   if (!task) return error('找不到這個項目', 404, auth.headers);
 
   const body = (await readJson(request)) || {};
@@ -33,6 +33,15 @@ export async function onRequestPatch({ request, env, params }) {
     if (n === null) return error('天數要是 1 到 60', 400, auth.headers);
     sets.push('interval_days = ?');
     vals.push(n);
+  }
+  // Chores and habits can move between the two sections; care items stay per cat.
+  if ('habit' in body && task.kind === 'chore') {
+    sets.push('habit = ?');
+    vals.push(body.habit ? 1 : 0);
+  }
+  if ('optional' in body) {
+    sets.push('optional = ?');
+    vals.push(body.optional ? 1 : 0);
   }
   if ('archived' in body) {
     sets.push('archived = ?');

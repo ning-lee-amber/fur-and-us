@@ -1,4 +1,4 @@
-import { requireSession } from '../../../lib/auth.js';
+import { requireEditor } from '../../../lib/auth.js';
 import { loadState } from '../../../lib/state.js';
 import { cleanInt, cleanName, SWATCHES } from '../../../lib/validate.js';
 import { error, json, readJson, sameOrigin } from '../../../lib/util.js';
@@ -6,7 +6,7 @@ import { error, json, readJson, sameOrigin } from '../../../lib/util.js';
 // Rename, recolour, or remove (archive) a cat. Archived cats keep their history.
 export async function onRequestPatch({ request, env, params }) {
   if (!sameOrigin(request)) return error('來源不正確', 403);
-  const auth = await requireSession(env, request);
+  const auth = await requireEditor(env, request);
   if (auth.response) return auth.response;
 
   const id = Number(params.id);

@@ -55,11 +55,11 @@ export function createNotifyCard({ toast }) {
 
   function html(state) {
     if (state === 'need-home-screen') {
-      return `<p class="hint">要從<strong>主畫面的「毛孩與我們」圖示</strong>打開，才能開啟通知（iOS 16.4 以上）。</p>
+      return `<p class="hint">要從<strong>主畫面的「Habits Together」圖示</strong>打開，才能開啟通知（iOS 16.4 以上）。</p>
         <ol class="steps small"><li>在 Safari 按「分享」→「加入主畫面」</li><li>「以網頁 App 開啟」要打開</li><li>從主畫面打開，再回到這裡</li></ol>`;
     }
     if (state === 'unsupported') return '<p class="hint">這個瀏覽器不支援通知。</p>';
-    if (state === 'denied') return '<p class="hint">通知被關閉了。請到 iPhone 的「設定 → 通知 → 毛孩與我們」打開「允許通知」。</p>';
+    if (state === 'denied') return '<p class="hint">通知被關閉了。請到 iPhone 的「設定 → 通知 → Habits Together」打開「允許通知」。</p>';
     if (!info?.publicKey) return '<p class="hint">通知功能還沒設定好。</p>';
     if (!subscribed) {
       return `<p class="hint">開啟後，對方打勾完成項目、或每晚 8 點有項目超過天數時，會通知這支手機。</p>

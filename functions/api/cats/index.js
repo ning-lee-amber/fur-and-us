@@ -1,4 +1,4 @@
-import { requireSession } from '../../../lib/auth.js';
+import { requireEditor } from '../../../lib/auth.js';
 import { loadState } from '../../../lib/state.js';
 import { cleanInt, cleanName, SWATCHES } from '../../../lib/validate.js';
 import { error, json, now, readJson, sameOrigin } from '../../../lib/util.js';
@@ -6,7 +6,7 @@ import { error, json, now, readJson, sameOrigin } from '../../../lib/util.js';
 // Add a cat.
 export async function onRequestPost({ request, env }) {
   if (!sameOrigin(request)) return error('來源不正確', 403);
-  const auth = await requireSession(env, request);
+  const auth = await requireEditor(env, request);
   if (auth.response) return auth.response;
 
   const body = await readJson(request);

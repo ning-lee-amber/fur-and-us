@@ -51,7 +51,12 @@ const userTone = (id) => (state.users.findIndex((u) => u.id === id) % 2 === 0 ? 
 const initial = (name) => [...(name || '?')][0];
 
 const activeCats = () => state.cats.filter((c) => !c.archived);
-const activeTasks = (kind) => state.tasks.filter((t) => t.kind === kind && !t.archived);
+// Three sections: care items (per cat), chores, habits. Habits are stored as chores with habit = 1.
+const groupOf = (t) => (t.kind === 'cat' ? 'cat' : t.habit ? 'habit' : 'chore');
+const activeTasks = (group) => state.tasks.filter((t) => groupOf(t) === group && !t.archived);
+const GROUP_LABEL = { cat: '貓咪照顧', chore: '家事', habit: '習慣 Habits' };
+// View-only people (viewer) can look but not tick or change settings.
+const isViewer = () => !!state?.me?.viewer;
 
 // Where an item stands today: done (and by whom), or how long since it was last done.
 function status(task, cat) {
@@ -70,8 +75,9 @@ function status(task, cat) {
     days,
     lastBy: last?.user_id ?? null,
     hasLast: !!last,
-    due: days >= task.interval_days,
-    overdue: days > task.interval_days,
+    // 非必要 items are never "due" or red.
+    due: !task.optional && days >= task.interval_days,
+    overdue: !task.optional && days > task.interval_days,
   };
 }
 
@@ -87,7 +93,7 @@ function renderToday() {
           const chips = catTasks
             .map((t) => {
               const s = status(t, cat);
-              const cls = s.done ? 'done' : s.overdue ? 'overdue' : '';
+              const cls = `${s.done ? 'done' : s.overdue ? 'overdue' : ''}${t.optional ? ' optional' : ''}`;
               const badge = s.done
                 ? `<span class="who ${userTone(s.by)}" aria-label="${esc(userName(s.by))}做的">${esc(initial(userName(s.by)))}</span>`
                 : s.overdue
@@ -110,40 +116,48 @@ function renderToday() {
         <button class="btn primary" data-act="add-cat">新增貓咪</button>
       </section>`;
 
-  const choreRows = chores
-    .map((t) => {
-      const s = status(t, null);
-      let sub;
-      if (s.done) sub = `<span class="who ${userTone(s.by)}" aria-hidden="true">${esc(initial(userName(s.by)))}</span>${esc(userName(s.by))} · ${twTime(s.at)}`;
-      else if (s.overdue) sub = s.days > 99 ? '很久沒做了' : `已 ${s.days} 天沒做`;
-      else if (s.due) sub = '今天該做了';
-      else if (s.hasLast) sub = `${s.days === 0 ? '今天' : `${s.days} 天前`} · ${esc(userName(s.lastBy))}`;
-      else sub = `每 ${t.interval_days} 天`;
-      const cls = s.done ? 'done' : s.overdue ? 'overdue' : s.due ? 'due' : '';
-      return `<button class="row ${cls}" data-act="tick" data-task="${t.id}" data-cat="0" aria-pressed="${s.done}">
-        <span class="row-ico" aria-hidden="true">${esc(t.icon)}</span>
-        <span class="row-text"><span class="row-name">${esc(t.name)}</span><span class="row-sub">${sub}</span></span>
-        <span class="check" aria-hidden="true">${s.done ? '✓' : ''}</span>
-      </button>`;
-    })
-    .join('');
+  // Chores and habits share the same row layout.
+  const rowsFor = (items) =>
+    items
+      .map((t) => {
+        const s = status(t, null);
+        let sub;
+        if (s.done) sub = `<span class="who ${userTone(s.by)}" aria-hidden="true">${esc(initial(userName(s.by)))}</span>${esc(userName(s.by))} · ${twTime(s.at)}`;
+        else if (s.overdue) sub = s.days > 99 ? '很久沒做了' : `已 ${s.days} 天沒做`;
+        else if (s.due) sub = '今天該做了';
+        else if (s.hasLast) sub = `${s.days === 0 ? '今天' : `${s.days} 天前`} · ${esc(userName(s.lastBy))}`;
+        else sub = t.optional ? '非必要' : `每 ${t.interval_days} 天`;
+        const cls = `${s.done ? 'done' : s.overdue ? 'overdue' : s.due ? 'due' : ''}${t.optional ? ' optional' : ''}`;
+        return `<button class="row ${cls}" data-act="tick" data-task="${t.id}" data-cat="0" aria-pressed="${s.done}">
+          <span class="row-ico" aria-hidden="true">${esc(t.icon)}</span>
+          <span class="row-text"><span class="row-name">${esc(t.name)}</span><span class="row-sub">${sub}</span></span>
+          <span class="check" aria-hidden="true">${s.done ? '✓' : ''}</span>
+        </button>`;
+      })
+      .join('');
+  const choreRows = rowsFor(chores);
+  const habitRows = rowsFor(activeTasks('habit'));
 
   $('screen').innerHTML = `
     <header class="top">
       <img src="/icons/icon-192.png" alt="" class="logo">
       <div>
-        <h1>毛孩與我們</h1>
+        <h1>Habits Together</h1>
         <p class="sub">${prettyToday(state.today)}</p>
       </div>
     </header>
+    ${isViewer() ? '<p class="message" data-kind="ok">👀 觀看模式：可以看進度，但不能打勾。</p>' : ''}
     <h2 class="section-title">貓咪</h2>
     ${catCards}
     <h2 class="section-title">家事</h2>
-    <section class="card list">${choreRows || '<p class="muted">還沒有家事項目。</p>'}</section>
-    <p class="hint center">點一下打勾，再點一次取消。紅色是超過天數還沒做的。</p>`;
+    <section class="card list">${choreRows || '<p class="muted pad">還沒有家事項目。</p>'}</section>
+    <h2 class="section-title">習慣 Habits</h2>
+    <section class="card list">${habitRows || '<p class="muted pad">還沒有習慣，可以到設定新增，例如運動。</p>'}</section>
+    <p class="hint center">${isViewer() ? '紅色是超過天數還沒做的，虛線框是非必要項目。' : '點一下打勾，再點一次取消。紅色是超過天數還沒做的，虛線框是非必要項目。'}</p>`;
 }
 
 async function tick(el) {
+  if (isViewer()) return toast('觀看模式：只能看，不能打勾');
   if (busy) return;
   const taskId = Number(el.dataset.task);
   const catId = Number(el.dataset.cat);
@@ -183,7 +197,7 @@ function renderSettings() {
       .map(
         (t) => `<button class="row" data-act="edit-task" data-id="${t.id}">
           <span class="row-ico" aria-hidden="true">${esc(t.icon)}</span>
-          <span class="row-text"><span class="row-name">${esc(t.name)}</span><span class="row-sub">每 ${t.interval_days} 天</span></span>
+          <span class="row-text"><span class="row-name">${esc(t.name)}</span><span class="row-sub">${t.optional ? '非必要（不提醒）' : `每 ${t.interval_days} 天`}</span></span>
           <span class="chev" aria-hidden="true">›</span>
         </button>`
       )
@@ -215,6 +229,7 @@ function renderSettings() {
       </div>
     </section>
 
+    ${isViewer() ? `<section class="card"><h3>👀 觀看模式</h3><p class="muted small">你可以看今天的進度、紀錄和統計，也能改自己的名字和通知；貓咪和項目的設定由對方管理。</p></section>` : `
     <h2 class="section-title">貓咪</h2>
     <section class="card list">
       ${catRows || '<p class="muted pad">還沒有貓咪。</p>'}
@@ -232,8 +247,15 @@ function renderSettings() {
     <section class="card list">
       ${taskRows('chore')}
       <button class="row add" data-act="add-task" data-kind="chore"><span class="row-ico" aria-hidden="true">＋</span><span class="row-text"><span class="row-name">新增家事</span></span></button>
+    </section>
+
+    <h2 class="section-title">習慣 Habits</h2>
+    <section class="card list">
+      ${taskRows('habit')}
+      <button class="row add" data-act="add-task" data-kind="habit"><span class="row-ico" aria-hidden="true">＋</span><span class="row-text"><span class="row-name">新增習慣</span></span></button>
       ${restoreList(hiddenTasks, 'restore-task', '已隱藏的項目')}
     </section>
+    `}
 
     <h2 class="section-title">通知</h2>
     <section class="card">
@@ -278,25 +300,46 @@ function catSheet(cat) {
     <button class="btn ghost" data-act="close-sheet">取消</button>`);
 }
 
-function taskSheet(task, kind) {
-  const k = task ? task.kind : kind;
+const TASK_TEXT = {
+  cat: { add: '新增照顧項目', note: '每隻貓都會有這個項目。', icon: '🐾', example: '剪指甲' },
+  chore: { add: '新增家事', note: '整個家做一次就好。', icon: '🏠', example: '澆花' },
+  habit: { add: '新增習慣', note: '自己的好習慣，例如運動、喝水。', icon: '⭐', example: '運動' },
+};
+
+function taskSheet(task, group) {
+  const g = task ? groupOf(task) : group;
+  const text = TASK_TEXT[g];
+  const optional = !!task?.optional;
+  // Chores and habits can be moved between the two sections.
+  const sectionPick =
+    g === 'cat'
+      ? ''
+      : `<fieldset class="field"><legend>放在哪一區</legend><div class="seg">
+          <label><input type="radio" name="task-group" value="chore" ${g === 'chore' ? 'checked' : ''}><span>家事</span></label>
+          <label><input type="radio" name="task-group" value="habit" ${g === 'habit' ? 'checked' : ''}><span>習慣 Habits</span></label>
+        </div></fieldset>`;
   openSheet(`
-    <h3>${task ? '編輯項目' : k === 'cat' ? '新增照顧項目' : '新增家事'}</h3>
-    <p class="muted small">${k === 'cat' ? '每隻貓都會有這個項目。' : '整個家做一次就好。'}</p>
+    <h3>${task ? '編輯項目' : text.add}</h3>
+    <p class="muted small">${text.note}</p>
     <p id="sheet-message" class="message" hidden></p>
     <div class="two-col">
-      <label class="field icon-field"><span>圖示</span><input id="task-icon" type="text" maxlength="8" value="${esc(task?.icon ?? '')}" placeholder="${k === 'cat' ? '🐾' : '🏠'}"></label>
-      <label class="field"><span>名稱</span><input id="task-name" type="text" maxlength="10" value="${esc(task?.name ?? '')}" placeholder="例如：${k === 'cat' ? '剪指甲' : '澆花'}"></label>
+      <label class="field icon-field"><span>圖示</span><input id="task-icon" type="text" maxlength="8" value="${esc(task?.icon ?? '')}" placeholder="${text.icon}"></label>
+      <label class="field"><span>名稱</span><input id="task-name" type="text" maxlength="10" value="${esc(task?.name ?? '')}" placeholder="例如：${text.example}"></label>
     </div>
-    <div class="field"><span>多久做一次</span>
+    ${sectionPick}
+    <label class="toggle-row">
+      <div>非必要（不提醒）<small>需要時才做，例如餵藥。不會變紅色、不會在晚上提醒。</small></div>
+      <span class="switch"><input type="checkbox" id="task-optional" ${optional ? 'checked' : ''}><span></span></span>
+    </label>
+    <div class="field" id="task-interval" ${optional ? 'hidden' : ''}><span>多久做一次</span>
       <div class="stepper">
         <button class="btn small" data-act="step" data-d="-1" aria-label="少一天">−</button>
-        <span>每 <strong id="task-days">${task?.interval_days ?? 1}</strong> 天</span>
+        <span>每 <strong id="task-days">${task?.interval_days ?? (g === 'habit' ? 2 : 1)}</strong> 天</span>
         <button class="btn small" data-act="step" data-d="1" aria-label="多一天">＋</button>
       </div>
       <p class="muted small">超過這個天數沒做，就會變紅色提醒。</p>
     </div>
-    <button class="btn primary" data-act="save-task" data-id="${task?.id ?? ''}" data-kind="${k}">儲存</button>
+    <button class="btn primary" data-act="save-task" data-id="${task?.id ?? ''}" data-kind="${g}">儲存</button>
     ${task ? `<button class="btn danger" data-act="hide-task" data-id="${task.id}">隱藏這個項目</button>` : ''}
     <button class="btn ghost" data-act="close-sheet">取消</button>`);
 }
@@ -325,6 +368,8 @@ async function save(path, method, body, done) {
 }
 
 // ---------- actions ----------
+// Things a view-only person can't do (the server refuses them too).
+const EDIT_ACTIONS = new Set(['add-cat', 'edit-cat', 'save-cat', 'remove-cat', 'restore-cat', 'add-task', 'edit-task', 'save-task', 'hide-task', 'restore-task', 'day-tick']);
 const actions = {
   tick: (el) => tick(el),
   'add-cat': () => {
@@ -353,11 +398,13 @@ const actions = {
   'save-task': (el) => {
     const name = $('task-name').value.trim();
     if (!name) return setMessage('sheet-message', '請輸入項目名稱。');
-    const body = { name, intervalDays: Number($('task-days').textContent) };
+    const body = { name, intervalDays: Number($('task-days').textContent), optional: $('task-optional').checked };
     const icon = $('task-icon').value.trim();
     if (icon) body.icon = icon;
     const id = el.dataset.id;
-    if (!id) body.kind = el.dataset.kind;
+    const picked = $('sheet').querySelector('input[name=task-group]:checked')?.value;
+    if (!id) body.kind = picked || el.dataset.kind;
+    else if (picked) body.habit = picked === 'habit';
     save(id ? `/api/tasks/${id}` : '/api/tasks', id ? 'PATCH' : 'POST', body, '已儲存');
   },
   'hide-task': (el) => {
@@ -382,6 +429,7 @@ document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]');
   if (el && actions[el.dataset.act]) {
     e.preventDefault();
+    if (isViewer() && EDIT_ACTIONS.has(el.dataset.act)) return toast('觀看模式：只能看，不能修改');
     actions[el.dataset.act](el);
   }
 });
@@ -452,20 +500,22 @@ async function showHistory() {
   if (currentTab() === 'history') renderHistory();
 }
 
-// Does a tick belong to the current filter?
+const taskById = (id) => state.tasks.find((t) => t.id === id);
+
+// Does a tick belong to the current filter? ('all', 'chore', 'habit', or a cat id)
 function inFilter(log) {
   if (hist.filter === 'all') return true;
-  if (hist.filter === 'chore') return log.cat_id === 0;
+  const t = taskById(log.task_id);
+  if (hist.filter === 'chore' || hist.filter === 'habit') return log.cat_id === 0 && t && groupOf(t) === hist.filter;
   return log.cat_id === Number(hist.filter);
 }
 
-// How many ticks a full day would have for the current filter (active items only).
+// How many ticks a full day would have for the current filter (active, 必要 items only).
 function expectedPerDay() {
-  const catTasks = activeTasks('cat').length;
-  const chores = activeTasks('chore').length;
-  if (hist.filter === 'all') return activeCats().length * catTasks + chores;
-  if (hist.filter === 'chore') return chores;
-  return catTasks;
+  const required = (g) => activeTasks(g).filter((t) => !t.optional).length;
+  if (hist.filter === 'all') return activeCats().length * required('cat') + required('chore') + required('habit');
+  if (hist.filter === 'chore' || hist.filter === 'habit') return required(hist.filter);
+  return required('cat');
 }
 
 function renderHistory() {
@@ -474,8 +524,9 @@ function renderHistory() {
   const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const firstWeekday = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
   const logs = hist.logs.filter(inFilter);
+  // Calendar shading counts 必要 items only, so a day without 餵藥 isn't lighter.
   const perDay = {};
-  for (const l of logs) perDay[l.done_date] = (perDay[l.done_date] || 0) + 1;
+  for (const l of logs) if (!taskById(l.task_id)?.optional) perDay[l.done_date] = (perDay[l.done_date] || 0) + 1;
   const expected = Math.max(1, expectedPerDay());
 
   const cells = [];
@@ -498,6 +549,7 @@ function renderHistory() {
     ['all', '全部', ''],
     ...activeCats().map((c) => [String(c.id), c.name, `<span class="dot sw${c.color}" aria-hidden="true"></span>`]),
     ['chore', '家事', ''],
+    ['habit', '習慣', ''],
   ]
     .map(
       ([v, label, dot]) =>
@@ -542,7 +594,8 @@ function renderMonthStats(logs, m) {
 
   // Each item: how many times this month (per cat for care items).
   const count = (taskId, catId) => logs.filter((l) => l.task_id === taskId && l.cat_id === catId).length;
-  const catsShown = hist.filter === 'all' ? activeCats() : hist.filter === 'chore' ? [] : activeCats().filter((c) => String(c.id) === String(hist.filter));
+  const catsShown =
+    hist.filter === 'all' ? activeCats() : hist.filter === 'chore' || hist.filter === 'habit' ? [] : activeCats().filter((c) => String(c.id) === String(hist.filter));
   const careRows = catsShown.length
     ? activeTasks('cat')
         .map((t) => {
@@ -551,15 +604,17 @@ function renderMonthStats(logs, m) {
         })
         .join('')
     : '';
-  const choreRows =
-    hist.filter === 'all' || hist.filter === 'chore'
-      ? activeTasks('chore')
+  const onceRows = (g) =>
+    hist.filter === 'all' || hist.filter === g
+      ? activeTasks(g)
           .map(
             (t) =>
               `<div class="stat-row"><span class="row-ico" aria-hidden="true">${esc(t.icon)}</span><span class="stat-name">${esc(t.name)}</span><span class="stat-detail">${count(t.id, 0)} 次</span></div>`
           )
           .join('')
       : '';
+  const choreRows = onceRows('chore');
+  const habitRows = onceRows('habit');
 
   return `
     <h2 class="section-title">${m} 月誰做了多少</h2>
@@ -568,6 +623,7 @@ function renderMonthStats(logs, m) {
     <section class="card">
       ${careRows ? `<h3 class="stat-group">貓咪照顧</h3>${careRows}` : ''}
       ${choreRows ? `<h3 class="stat-group">家事</h3>${choreRows}` : ''}
+      ${habitRows ? `<h3 class="stat-group">習慣 Habits</h3>${habitRows}` : ''}
     </section>`;
 }
 
@@ -576,7 +632,7 @@ function renderDaySheet(date) {
   const [y, m, d] = date.split('-').map(Number);
   const wd = WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
   const ago = daysBetween(date, state.today);
-  const editable = ago >= 0 && ago <= BACKFILL_DAYS;
+  const editable = !isViewer() && ago >= 0 && ago <= BACKFILL_DAYS;
   const dayLogs = hist.logs.filter((l) => l.done_date === date);
   const logFor = (taskId, catId) => dayLogs.find((l) => l.task_id === taskId && l.cat_id === catId);
   // A tick added later (補記) has no real time of day.
@@ -590,7 +646,7 @@ function renderDaySheet(date) {
           .map((t) => {
             const l = logFor(t.id, cat.id);
             const badge = l ? `<span class="who ${userTone(l.user_id)}" aria-hidden="true">${esc(initial(userName(l.user_id)))}</span>` : '';
-            return `<button class="chip ${l ? 'done' : ''}" data-act="day-tick" data-date="${date}" data-task="${t.id}" data-cat="${cat.id}" aria-pressed="${!!l}" aria-label="${esc(`${cat.name} ${t.name}${l ? `，${userName(l.user_id)}做了` : ''}`)}">
+            return `<button class="chip ${l ? 'done' : ''}${t.optional ? ' optional' : ''}" data-act="day-tick" data-date="${date}" data-task="${t.id}" data-cat="${cat.id}" aria-pressed="${!!l}" aria-label="${esc(`${cat.name} ${t.name}${l ? `，${userName(l.user_id)}做了` : ''}`)}">
               <span class="chip-ico" aria-hidden="true">${esc(t.icon)}</span><span class="chip-name">${esc(t.name)}</span>${badge}
             </button>`;
           })
@@ -598,18 +654,23 @@ function renderDaySheet(date) {
         return `<h4 class="cat-head small-head"><span class="avatar sw${cat.color}" aria-hidden="true">${esc(initial(cat.name))}</span>${esc(cat.name)}</h4><div class="chips">${chips}</div>`;
       })
       .join('');
-    const choreRows = activeTasks('chore')
-      .map((t) => {
-        const l = logFor(t.id, 0);
-        const sub = l ? `<span class="who ${userTone(l.user_id)}" aria-hidden="true">${esc(initial(userName(l.user_id)))}</span>${esc(userName(l.user_id))} · ${when(l)}` : '沒做';
-        return `<button class="row ${l ? 'done' : ''}" data-act="day-tick" data-date="${date}" data-task="${t.id}" data-cat="0" aria-pressed="${!!l}">
-          <span class="row-ico" aria-hidden="true">${esc(t.icon)}</span>
-          <span class="row-text"><span class="row-name">${esc(t.name)}</span><span class="row-sub">${sub}</span></span>
-          <span class="check" aria-hidden="true">${l ? '✓' : ''}</span>
-        </button>`;
-      })
-      .join('');
-    body = `${catBlocks}<h4 class="small-head">家事</h4><div class="card list flat">${choreRows}</div>
+    const dayRows = (g) =>
+      activeTasks(g)
+        .map((t) => {
+          const l = logFor(t.id, 0);
+          const sub = l ? `<span class="who ${userTone(l.user_id)}" aria-hidden="true">${esc(initial(userName(l.user_id)))}</span>${esc(userName(l.user_id))} · ${when(l)}` : '沒做';
+          return `<button class="row ${l ? 'done' : ''}${t.optional ? ' optional' : ''}" data-act="day-tick" data-date="${date}" data-task="${t.id}" data-cat="0" aria-pressed="${!!l}">
+            <span class="row-ico" aria-hidden="true">${esc(t.icon)}</span>
+            <span class="row-text"><span class="row-name">${esc(t.name)}</span><span class="row-sub">${sub}</span></span>
+            <span class="check" aria-hidden="true">${l ? '✓' : ''}</span>
+          </button>`;
+        })
+        .join('');
+    const chores = dayRows('chore');
+    const habits = dayRows('habit');
+    body = `${catBlocks}
+      ${chores ? `<h4 class="small-head">家事</h4><div class="card list flat">${chores}</div>` : ''}
+      ${habits ? `<h4 class="small-head">習慣 Habits</h4><div class="card list flat">${habits}</div>` : ''}
       <p class="muted small">${ago === 0 ? '這是今天。' : '點一下補記，再點一次取消。'}</p>`;
   } else {
     const items = dayLogs
@@ -621,7 +682,7 @@ function renderDaySheet(date) {
           <span class="stat-detail"><span class="who ${userTone(l.user_id)}" aria-hidden="true">${esc(initial(userName(l.user_id)))}</span> ${when(l)}</span></div>`;
       })
       .join('');
-    body = `${items || '<p class="muted">這天沒有紀錄。</p>'}<p class="muted small">超過 7 天的紀錄只能查看，不能修改。</p>`;
+    body = `${items || '<p class="muted">這天沒有紀錄。</p>'}<p class="muted small">${isViewer() ? '觀看模式只能查看。' : '超過 7 天的紀錄只能查看，不能修改。'}</p>`;
   }
 
   $('sheet').innerHTML = `
@@ -663,6 +724,8 @@ const notifyCard = createNotifyCard({ toast });
 document.addEventListener('change', (e) => {
   const key = e.target.dataset?.pref;
   if (key) notifyCard.setPref(key, e.target.checked);
+  // 非必要 items have no "every N days".
+  if (e.target.id === 'task-optional') $('task-interval').hidden = e.target.checked;
 });
 // Tapping a notification opens the app on the Today screen.
 registerServiceWorker(() => {
@@ -677,7 +740,7 @@ Object.assign(actions, {
   'open-day': (el) => openDay(el.dataset.date),
   'day-tick': (el) => dayTick(el),
   filter: (el) => {
-    hist.filter = el.dataset.v === 'all' || el.dataset.v === 'chore' ? el.dataset.v : Number(el.dataset.v);
+    hist.filter = ['all', 'chore', 'habit'].includes(el.dataset.v) ? el.dataset.v : Number(el.dataset.v);
     renderHistory();
   },
   month: (el) => {

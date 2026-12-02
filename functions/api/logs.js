@@ -1,4 +1,4 @@
-import { requireSession } from '../../lib/auth.js';
+import { requireEditor } from '../../lib/auth.js';
 import { loadState } from '../../lib/state.js';
 import { BACKFILL_DAYS, daysAgo, isDate, todayTW } from '../../lib/time.js';
 import { error, json, now, readJson, sameOrigin } from '../../lib/util.js';
@@ -7,7 +7,7 @@ import { notifyPartnerOfTicks } from '../../lib/reminders.js';
 // Tick (done = true) or untick (done = false) an item for a day. Either person can untick.
 export async function onRequestPost({ request, env, waitUntil }) {
   if (!sameOrigin(request)) return error('來源不正確', 403);
-  const auth = await requireSession(env, request);
+  const auth = await requireEditor(env, request);
   if (auth.response) return auth.response;
 
   const body = await readJson(request);

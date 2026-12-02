@@ -7,7 +7,7 @@ import { now, randomToken } from '../../lib/util.js';
 // It grants nothing beyond what /setup already allows: anyone who can reach it could register a passkey anyway.
 const page = (title, body, status) =>
   new Response(
-    `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title><link rel="stylesheet" href="/css/style.css"></head><body><main class="wrap"><section class="card"><h2>${title}</h2><p>${body}</p><p><a href="/">回毛孩與我們首頁</a></p></section></main></body></html>`,
+    `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title><link rel="stylesheet" href="/css/style.css"></head><body><main class="wrap"><section class="card"><h2>${title}</h2><p>${body}</p><p><a href="/">回Habits Together 首頁</a></p></section></main></body></html>`,
     { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } }
   );
 

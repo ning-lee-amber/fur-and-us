@@ -9,7 +9,7 @@ export async function onRequestPost({ request, env }) {
   if (auth.response) return auth.response;
   if (!vapidConfig(env)) return error('通知功能還沒設定好', 500, auth.headers);
   await notify(env, [auth.s.user.id], null, {
-    title: '毛孩與我們',
+    title: 'Habits Together',
     body: '測試通知：貓咪收到了，通知設定成功 🐾',
     url: '/#settings',
     tag: 'test',

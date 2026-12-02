@@ -340,3 +340,20 @@ h3 { font-size: 16px; margin: 0 0 8px; }
 .switch input:checked + span::after { transform: translateX(20px); }
 .ok-line { margin: 4px 0 0; font-weight: 600; color: var(--ok-text); }
 .steps.small { font-size: 14px; color: var(--muted); }
+
+/* 非必要 items: dashed outline, never red */
+.chip.optional { border-style: dashed; border-color: #BDB3AA; }
+.chip.optional.done { border-style: dashed; border-color: var(--sage); }
+.row.optional .row-ico { opacity: 0.85; }
+.row.optional .check { border-style: dashed; }
+
+/* Two-way choice (家事 / 習慣) */
+.seg { display: flex; gap: 8px; }
+.seg label { flex: 1; position: relative; }
+.seg input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.seg span {
+  display: block; text-align: center; padding: 10px; border-radius: 12px;
+  border: 1px solid var(--line); background: var(--chip); font-weight: 600; font-size: 14px;
+}
+.seg input:checked + span { background: var(--primary); border-color: var(--primary); color: var(--primary-text); }
+.seg input:focus-visible + span { outline: 2px solid var(--primary); outline-offset: 2px; }

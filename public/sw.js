@@ -12,7 +12,7 @@ self.addEventListener('push', (event) => {
   }
   event.waitUntil(
     Promise.all([
-      self.registration.showNotification(data.title || '毛孩與我們', {
+      self.registration.showNotification(data.title || 'Habits Together', {
         body: data.body || '',
         tag: data.tag,
         icon: '/icons/icon-192.png',
